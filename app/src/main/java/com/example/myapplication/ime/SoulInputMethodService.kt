@@ -218,17 +218,16 @@ class SoulInputMethodService : InputMethodService() {
                 text = "…"; gravity = Gravity.CENTER; setTextColor(theme.text)
                 setOnClickListener { page = "letters"; scheduleLayoutChange() }
             }
-            emojiBrowser = loading
-            panel?.addView(loading, LinearLayout.LayoutParams(-1, dp(height)))
+            val swipePanel = EmojiSwipePanel(this, options, ::handleAction)
+            swipePanel.addView(loading)
+            emojiBrowser = swipePanel
+            panel?.addView(swipePanel, LinearLayout.LayoutParams(-1, dp(height)))
             val body = panel
             fun show(catalog: EmojiCatalog) {
                 main.post {
                     if (viewActive && page == "emoji" && request == emojiRequest && panel === body && body != null) {
-                        emojiBrowser?.let { body.removeView(it) }
-                        keyboard?.visibility = View.GONE
-                        emojiBrowser = EmojiBrowserView(this, catalog, emojis, theme, ::handleAction, SuggestionPrivacy.forEmojiHistory(currentInputEditorInfo?.inputType ?: 0, currentInputEditorInfo?.imeOptions ?: 0), options.feedbackMillis, options.keyOpacity, language, options.highlightOpacity).also {
-                            body.addView(it, LinearLayout.LayoutParams(-1, dp(height)))
-                        }
+                        swipePanel.removeAllViews()
+                        swipePanel.addView(EmojiBrowserView(this, catalog, emojis, theme, ::handleAction, SuggestionPrivacy.forEmojiHistory(currentInputEditorInfo?.inputType ?: 0, currentInputEditorInfo?.imeOptions ?: 0), options.feedbackMillis, options.keyOpacity, language, options.highlightOpacity))
                     }
                 }
             }
@@ -310,8 +309,8 @@ class SoulInputMethodService : InputMethodService() {
                 if (!sendDefaultEditorAction(true)) editing { sendKeyChar('\n') }
             }
             ActionType.CLIPBOARD -> { closeTranslation(); captureClipboard(); page = "clipboard"; scheduleLayoutChange() }
-            ActionType.NUMPAD -> { page = "numbers"; scheduleLayoutChange() }
-            ActionType.EMOJI -> { closeTranslation(); page = "emoji"; scheduleLayoutChange() }
+            ActionType.NUMPAD -> { page = if (page == "numbers") "letters" else "numbers"; scheduleLayoutChange() }
+            ActionType.EMOJI -> { closeTranslation(); page = if (page == "emoji") "letters" else "emoji"; scheduleLayoutChange() }
             ActionType.LETTERS -> { page = "letters"; scheduleLayoutChange() }
             ActionType.LANGUAGE -> {
                 language = preferences.nextLanguage(language); page = "letters"

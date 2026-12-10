@@ -18,6 +18,8 @@ class EmojiBrowserView(context: Context, catalog: EmojiCatalog, private val repo
         else -> catalog.entries.filter { it.group == page }
     }
     private var entries = pageEntries(catalog, selectedPage)
+    private val categoryStrip = HorizontalScrollView(context)
+    internal val categoryStripHeight get() = categoryStrip.height
     private val grid = GridView(context)
     private var restoringPosition = true
     private val initialPosition = repository.pagePosition()
@@ -41,7 +43,7 @@ class EmojiBrowserView(context: Context, catalog: EmojiCatalog, private val repo
     init {
         orientation = VERTICAL; layoutDirection = LAYOUT_DIRECTION_LTR; setBackgroundColor(android.graphics.Color.TRANSPARENT)
         val tabs = LinearLayout(context)
-        val scroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(tabs) }
+        categoryStrip.apply { isHorizontalScrollBarEnabled = false; addView(tabs) }
         fun tab(title: String, icon: Int, select: () -> Unit) {
             tabs.addView(ImageButton(context).apply {
                 setImageResource(icon); imageTintList = android.content.res.ColorStateList.valueOf(theme.text)
@@ -59,7 +61,7 @@ class EmojiBrowserView(context: Context, catalog: EmojiCatalog, private val repo
             "Animals & Nature" to R.drawable.ic_paw_print, "Food & Drink" to R.drawable.ic_apple, "Travel & Places" to R.drawable.ic_car,
             "Activities" to R.drawable.ic_trophy, "Objects" to R.drawable.ic_lightbulb, "Symbols" to R.drawable.ic_heart, "Flags" to R.drawable.ic_flag)
         catalog.groups.forEach { group -> tab(group, icons[group] ?: R.drawable.ic_shapes) { entries = catalog.entries.filter { it.group == group } } }
-        addView(scroll, LayoutParams(-1, dp(34)))
+        addView(categoryStrip, LayoutParams(-1, dp(34)))
         grid.isSoundEffectsEnabled = false; grid.isHapticFeedbackEnabled = false
         grid.numColumns = GridView.AUTO_FIT; grid.columnWidth = dp(36); grid.horizontalSpacing = 0; grid.verticalSpacing = 0; grid.stretchMode = GridView.STRETCH_COLUMN_WIDTH
         grid.adapter = adapter
