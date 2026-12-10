@@ -1,0 +1,3 @@
+Lucide SVG icons converted to Android vector drawables.
+Source: https://github.com/lucide-icons/lucide
+Revision: bd137e4743c43b4f88dcd7fb9e5cdd722977ab7a

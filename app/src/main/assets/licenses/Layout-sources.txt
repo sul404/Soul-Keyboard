@@ -1,0 +1,7 @@
+Soul Keyboard letter layouts, version 0.13.
+AOSP LatinIME, Copyright The Android Open Source Project, Apache License 2.0.
+https://android.googlesource.com/platform/packages/inputmethods/LatinIME/+/refs/heads/main/java/res/xml/
+Adapted letter rows and proportional dimensions from rows_qwerty, rows_qwertz, rows_azerty, rows_spanish, rows_nordic, rows_east_slavic, rows_greek, rows_farsi, rows_hebrew and their rowkeys files. Adaptations retain Soul's bottom row, secondary swipe characters, editable grids and control actions.
+Turkish Q and Urdu phonetic letter order: FlorisBoard contributors, Apache License 2.0.
+https://github.com/florisboard/florisboard/tree/main/app/src/main/assets/ime/keyboard/org.florisboard.layouts/layouts/characters
+See AOSP-Apache-2.0.txt for the license. Gboard assets are not included.

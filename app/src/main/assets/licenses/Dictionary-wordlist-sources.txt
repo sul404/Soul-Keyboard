@@ -1,0 +1,96 @@
+en_US
+https://codeberg.org/Helium314/aosp-dictionaries/raw/branch/main/wordlists/main_en_US.source
+source: https://github.com/openboard-team/openboard/blob/v1.4.5/dictionaries/en_wordlist.combined.gz
+
+
+
+ar
+https://codeberg.org/Helium314/aosp-dictionaries/raw/branch/main/wordlists/main_ar.source
+source: https://github.com/remi0s/aosp-dictionary-tools/blob/master/dictsCreated/WikiAndOpenSubtitles/ar_wordlist.combined
+
+
+
+fr
+https://codeberg.org/Helium314/aosp-dictionaries/raw/branch/main/wordlists/main_fr.source
+source: https://github.com/openboard-team/openboard/blob/v1.4.5/dictionaries/fr_wordlist.combined.gz
+
+
+
+de
+https://codeberg.org/Helium314/aosp-dictionaries/raw/branch/main/wordlists/main_de.source
+source: https://github.com/openboard-team/openboard/blob/v1.4.5/dictionaries/de_wordlist.combined.gz
+
+
+
+es
+https://codeberg.org/Helium314/aosp-dictionaries/raw/branch/main/wordlists/main_es.source
+source: https://github.com/openboard-team/openboard/blob/v1.4.5/dictionaries/es_wordlist.combined.gz
+
+
+
+pt_BR
+https://codeberg.org/Helium314/aosp-dictionaries/raw/branch/main/wordlists/main_pt_BR.source
+source: AOSP dictionary modified at https://github.com/joaohcopetti/aosp-dict-pt-br-patched/tree/main
+
+
+
+it
+https://codeberg.org/Helium314/aosp-dictionaries/raw/branch/main/wordlists/main_it.source
+source: https://github.com/openboard-team/openboard/blob/v1.4.5/dictionaries/it_wordlist.combined.gz
+
+
+
+tr
+https://codeberg.org/Helium314/aosp-dictionaries/raw/branch/main/wordlists/main_tr.source
+source: https://github.com/openboard-team/openboard/blob/v1.4.5/dictionaries/tr_wordlist.combined.gz
+
+
+
+fa_IR
+https://codeberg.org/Helium314/aosp-dictionaries/raw/branch/main/wordlists_experimental/main_fa_IR.source
+source: created using [`wordlist.py`](scripts/wordlist.py) and [`wordlist_combined.py`](scripts/wordlist_combined.py), using word lists available at https://wortschatz.uni-leipzig.de/en/download/
+license: source lists under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+
+
+ur
+https://codeberg.org/Helium314/aosp-dictionaries/raw/branch/main/wordlists/main_ur.source
+source: https://gitlab.com/indicproject/dictionaries/-/blob/master/ur_wordlist.combined
+license: GPLv2
+
+
+
+ru
+https://codeberg.org/Helium314/aosp-dictionaries/raw/branch/main/wordlists/main_ru.source
+source: https://github.com/openboard-team/openboard/blob/v1.4.5/dictionaries/ru_wordlist.combined.gz
+
+
+
+uk
+https://codeberg.org/Helium314/aosp-dictionaries/raw/branch/main/wordlists/main_uk.source
+source: https://github.com/openboard-team/openboard/blob/v1.4.5/dictionaries/uk_wordlist.combined.gz
+
+
+
+el
+https://codeberg.org/Helium314/aosp-dictionaries/raw/branch/main/wordlists/main_el.source
+source: https://github.com/openboard-team/openboard/blob/v1.4.5/dictionaries/el_wordlist.combined.gz
+
+
+
+iw
+https://codeberg.org/Helium314/aosp-dictionaries/raw/branch/main/wordlists/main_iw.source
+source: https://github.com/openboard-team/openboard/blob/v1.4.5/dictionaries/iw_wordlist.combined.gz
+
+
+
+nl
+https://codeberg.org/Helium314/aosp-dictionaries/raw/branch/main/wordlists/main_nl.source
+source: https://github.com/openboard-team/openboard/blob/v1.4.5/dictionaries/nl_wordlist.combined.gz
+
+
+
+sv
+https://codeberg.org/Helium314/aosp-dictionaries/raw/branch/main/wordlists/main_sv.source
+source: https://github.com/openboard-team/openboard/blob/v1.4.5/dictionaries/sv_wordlist.combined.gz
+

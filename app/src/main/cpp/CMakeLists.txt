@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(soul_dictionary C)
+add_library(cdict_java SHARED cdict/libcdict.c cdict/juloo_cdict_Cdict.c)
+target_include_directories(cdict_java PRIVATE cdict)
+target_compile_options(cdict_java PRIVATE -std=gnu2x -O2)
+target_link_options(cdict_java PRIVATE -Wl,-z,max-page-size=16384)
