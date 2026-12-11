@@ -7,10 +7,16 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import com.example.myapplication.keyboard.*
+import com.example.myapplication.settings.DEFAULT_HIGHLIGHT_OPACITY
+import com.example.myapplication.settings.DEFAULT_KEY_FEEDBACK_MILLIS
+import com.example.myapplication.settings.DEFAULT_KEY_OPACITY
 
 /** GridView recycles emoji cells; thousands of sequences never become thousands of views. */
 class EmojiBrowserView(context: Context, catalog: EmojiCatalog, private val repository: EmojiRepository,
-    theme: KeyboardTheme, private val action: (KeyAction) -> Unit, private val rememberRecent: Boolean = true, private val feedbackMillis: Int = com.example.myapplication.settings.DEFAULT_KEY_FEEDBACK_MILLIS, private val keyOpacity: Int = 100, private val language: String = "en", private val highlightOpacity: Int = 100, private val highlightStyle: KeyHighlightStyle = KeyHighlightStyle.FILL) : LinearLayout(context) {
+    theme: KeyboardTheme, private val action: (KeyAction) -> Unit, private val rememberRecent: Boolean = true,
+    private val feedbackMillis: Int = DEFAULT_KEY_FEEDBACK_MILLIS, private val keyOpacity: Int = DEFAULT_KEY_OPACITY,
+    private val language: String = "en", private val highlightOpacity: Int = DEFAULT_HIGHLIGHT_OPACITY,
+    private val highlightStyle: KeyHighlightStyle = KeyHighlightStyle.FILL, spaceSwipes: ZoneActions = defaultSpaceSwipes()) : LinearLayout(context) {
     internal data class BottomSwipe(val x: Float, val y: Float, val space: Boolean, val up: KeyAction, val down: KeyAction)
     private val bottom = LinearLayout(context)
     private var spaceKey: View? = null
@@ -111,7 +117,10 @@ class EmojiBrowserView(context: Context, catalog: EmojiCatalog, private val repo
                     setIcons(R.drawable.ic_corner_down_left, R.drawable.ic_scan_text, R.drawable.ic_keyboard)
                     contentDescription = "Enter, up: Select all, down: Keyboard picker"
                 }
-                if (command.text == " ") spaceKey = this
+                if (command.text == " ") {
+                    spaceKey = this
+                    showSpaceArrows(spaceSwipes)
+                }
                 if (command.type == ActionType.BACKSPACE || command.text == " ") enableRepeat { action(command) }
             }, LayoutParams(0, dp(40), if (title == "Space") 2f else 1f))
         }

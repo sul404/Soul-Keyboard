@@ -7,6 +7,7 @@ import com.example.myapplication.settings.KeyboardOptions
 enum class KeyHighlightStyle { FILL, BORDER }
 
 object PressFade {
+    fun keyCorner(height: Int, density: Float) = minOf(12 * density, height * .24f)
     fun surface(base: Int, pressed: Int, fade: Int, strength: Float, keyOpacity: Int, highlightOpacity: Int): Int {
         val resting = ColorUtils.setAlphaComponent(base, Color.alpha(base) * keyOpacity / 100)
         return ColorUtils.compositeColors(highlight(pressed, fade, strength, highlightOpacity), resting)

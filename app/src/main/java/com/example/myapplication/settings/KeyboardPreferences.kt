@@ -1,10 +1,13 @@
 package com.example.myapplication.settings
 import android.content.Context
+import android.content.SharedPreferences
 import com.example.myapplication.keyboard.*
 import org.json.JSONArray
 import org.json.JSONObject
 
 const val DEFAULT_KEY_FEEDBACK_MILLIS = 200
+const val DEFAULT_KEY_OPACITY = 25
+const val DEFAULT_HIGHLIGHT_OPACITY = 60
 
 data class KeyboardOptions(
     val theme: Int = 0, val portraitHeight: Int = 40, val landscapeHeight: Int = 60,
@@ -13,15 +16,15 @@ data class KeyboardOptions(
     val swipeDistance: Int = 24,
     val zones: List<ZoneActions> = defaultZones(2, true),
     val bottomGapQuarters: Int = 2,
-    val colors: KeyboardTheme = KeyboardTheme(),
+    val colors: KeyboardTheme = SoulThemes.default.colors,
     val feedbackMillis: Int = DEFAULT_KEY_FEEDBACK_MILLIS,
-    val keyOpacity: Int = 50,
+    val keyOpacity: Int = DEFAULT_KEY_OPACITY,
     val soundVolume: Int = 0,
     val vibrationStrength: Int = 44,
     val showZones: Boolean = true,
-    val zoneColor: Int = 0xFF171A1F.toInt(),
+    val zoneColor: Int = SoulThemes.default.zone,
     val oneHand: String = "off",
-    val highlightOpacity: Int = 100,
+    val highlightOpacity: Int = DEFAULT_HIGHLIGHT_OPACITY,
     val hideLetterControls: Boolean = false,
     val zoneFeedback: Boolean = true,
     val portraitOneHand: String = "off",
@@ -97,12 +100,8 @@ class KeyboardPreferences(private val context: Context) {
         if (prefs.getInt("defaultsV13", 0) == 0) {
             val edit = prefs.edit().putInt("defaultsV13", 1).remove("translationEnabled").remove("translation_revision")
             if (prefs.getString("themeName", "Custom").orEmpty().let { it == "Custom" || it.matches(Regex("Personal( [0-9]+)?")) }) {
-                val black = SoulThemes.presets.first { it.name == "Pure Black" }
-                val t = black.colors
-                edit.putString("themeName", t.name).putInt("color_background", t.background).putInt("color_key", t.key)
-                    .putInt("color_text", t.text).putInt("color_secondary", t.accent).putInt("color_suggestions", t.suggestions)
-                    .putInt("color_pressed", t.pressed).putInt("color_fade", t.fadeColor).putInt("color_inverted", t.invertedText)
-                    .putInt("zoneColor", black.zone).putString("selectedThemeTile", "preset:Pure Black")
+                val theme = SoulThemes.default
+                edit.putThemeColors(theme.colors, theme.zone).putString("selectedThemeTile", "preset:" + theme.name)
             }
             val list = runCatching { JSONArray(prefs.getString("customThemes", "[]")) }.getOrDefault(JSONArray())
             val kept = JSONArray()
@@ -112,6 +111,7 @@ class KeyboardPreferences(private val context: Context) {
             if (prefs.getInt("landscapeHeight", 180) == 250) edit.putInt("landscapeHeight", 180)
             edit.apply()
         }
+        migrateThemeDefaults()
         if (prefs.getInt("bottomGapDefaultVersion", 0) < 2) {
             val editor = prefs.edit().putInt("bottomGapDefaultVersion", 2)
             if (prefs.getInt("bottomGapQuarters", 2) == 4) editor.putInt("bottomGapQuarters", 2)
@@ -169,6 +169,9 @@ class KeyboardPreferences(private val context: Context) {
             prefs.edit().putInt("portraitHeightPercent", percent("portraitHeight", 240, longSide))
                 .putInt("landscapeHeightPercent", percent("landscapeHeight", 180, shortSide)).apply()
         }
+        val defaultTheme = SoulThemes.default
+        val defaultColors = defaultTheme.colors
+        val pressed = prefs.getInt("color_pressed", defaultColors.pressed)
         return KeyboardOptions(
             prefs.getInt("theme", 0).coerceIn(0, 3),
             prefs.getInt("portraitHeightPercent", 40).coerceIn(20, 100),
@@ -178,14 +181,15 @@ class KeyboardPreferences(private val context: Context) {
             prefs.getInt("suggestionHeight", 35).coerceIn(28, 80),
             prefs.getBoolean("suggestions", true), columns, split,
             prefs.getInt("swipeDistance", 24).coerceIn(12, 60), zones, prefs.getInt("bottomGapQuarters", 2).coerceIn(0, 8),
-            KeyboardTheme(name = prefs.getString("themeName", "Pure Black") ?: "Pure Black", background = prefs.getInt("color_background", KeyboardTheme().background),
-                key = prefs.getInt("color_key", KeyboardTheme().key), text = prefs.getInt("color_text", KeyboardTheme().text),
-                accent = prefs.getInt("color_secondary", KeyboardTheme().accent), suggestions = prefs.getInt("color_suggestions", KeyboardTheme().suggestions),
-                pressed = prefs.getInt("color_pressed", KeyboardTheme().pressed), invertedText = prefs.getInt("color_inverted", KeyboardTheme().invertedText),
-                fadeColor = prefs.getInt("color_fade", prefs.getInt("color_pressed", KeyboardTheme().pressed))),
+            KeyboardTheme(name = prefs.getString("themeName", defaultColors.name) ?: defaultColors.name,
+                background = prefs.getInt("color_background", defaultColors.background),
+                key = prefs.getInt("color_key", defaultColors.key), text = prefs.getInt("color_text", defaultColors.text),
+                accent = prefs.getInt("color_secondary", defaultColors.accent), suggestions = prefs.getInt("color_suggestions", defaultColors.suggestions),
+                pressed = pressed, invertedText = prefs.getInt("color_inverted", defaultColors.invertedText),
+                fadeColor = prefs.getInt("color_fade", pressed)),
             prefs.getInt("feedbackMillis", DEFAULT_KEY_FEEDBACK_MILLIS).coerceIn(0, 3000),
-            prefs.getInt("keyOpacity", 50).coerceIn(0, 100), prefs.getInt("soundVolume", 0).coerceIn(0,100), prefs.getInt("vibrationStrength", 44).coerceIn(0,100), prefs.getBoolean("showZones", true), prefs.getInt("zoneColor", 0xFF171A1F.toInt()),
-            prefs.getString("landscapeOneHand", "off").takeIf { it in listOf("off", "left", "right") } ?: "off", prefs.getInt("highlightOpacity", 100).coerceIn(0, 100), prefs.getBoolean("hideLetterControls", false), prefs.getBoolean("zoneFeedback", true), prefs.getString("portraitOneHand", "off").takeIf { it in listOf("off", "left", "right") } ?: "off",
+            prefs.getInt("keyOpacity", DEFAULT_KEY_OPACITY).coerceIn(0, 100), prefs.getInt("soundVolume", 0).coerceIn(0,100), prefs.getInt("vibrationStrength", 44).coerceIn(0,100), prefs.getBoolean("showZones", true), prefs.getInt("zoneColor", defaultTheme.zone),
+            prefs.getString("landscapeOneHand", "off").takeIf { it in listOf("off", "left", "right") } ?: "off", prefs.getInt("highlightOpacity", DEFAULT_HIGHLIGHT_OPACITY).coerceIn(0, 100), prefs.getBoolean("hideLetterControls", false), prefs.getBoolean("zoneFeedback", true), prefs.getString("portraitOneHand", "off").takeIf { it in listOf("off", "left", "right") } ?: "off",
             prefs.getBoolean("animateGradient", false), runCatching {
                 val json = JSONObject(prefs.getString("spaceSwipes", null) ?: return@runCatching defaultSpaceSwipes())
                 ZoneActions(readAction(json.getJSONObject("left")), readAction(json.getJSONObject("right")))
@@ -195,14 +199,32 @@ class KeyboardPreferences(private val context: Context) {
     private fun zoneJson(zone: ZoneActions) = JSONObject().put("left", actionJson(zone.left)).put("right", actionJson(zone.right))
     private fun zonesJson(zones: List<ZoneActions>) = JSONArray().also { array -> zones.forEach { array.put(zoneJson(it)) } }
 
+    private fun migrateThemeDefaults() {
+        if (prefs.getBoolean("themeDefaults39", false)) return
+        val edit = prefs.edit().putBoolean("themeDefaults39", true)
+        val selection = prefs.getString("selectedThemeTile", null)
+        val name = prefs.getString("themeName", "Pure Black")
+        if (selection == "preset:$name" || selection == null && name == "Pure Black") {
+            val theme = SoulThemes.presets.firstOrNull { it.name == name } ?: SoulThemes.default
+            edit.putThemeColors(theme.colors, theme.zone).putString("selectedThemeTile", "preset:" + theme.name)
+            if (prefs.getInt("keyOpacity", 50) == 50) edit.putInt("keyOpacity", DEFAULT_KEY_OPACITY)
+            if (prefs.getInt("highlightOpacity", 100) == 100) edit.putInt("highlightOpacity", DEFAULT_HIGHLIGHT_OPACITY)
+        }
+        edit.apply()
+    }
+
+    private fun SharedPreferences.Editor.putThemeColors(colors: KeyboardTheme, gradient: Int): SharedPreferences.Editor =
+        putString("themeName", colors.name).putInt("color_background", colors.background).putInt("color_key", colors.key)
+            .putInt("color_text", colors.text).putInt("color_secondary", colors.accent)
+            .putInt("color_suggestions", colors.suggestions).putInt("color_pressed", colors.pressed)
+            .putInt("color_fade", colors.fadeColor).putInt("color_inverted", colors.invertedText).putInt("zoneColor", gradient)
+
     fun save(options: KeyboardOptions) {
         prefs.edit().putString("portraitOneHand", options.portraitOneHand).putBoolean("zoneFeedback", options.zoneFeedback).putBoolean("hideLetterControls", options.hideLetterControls).putInt("highlightOpacity", options.highlightOpacity).putString("highlightStyle", options.highlightStyle.name).putString("landscapeOneHand", options.oneHand).putInt("bottomGapDefaultVersion", 2).remove("theme").putInt("keyOpacity", options.keyOpacity)
-            .putInt("gestureDefaultsVersion", 2).putBoolean("showZones", options.showZones).putBoolean("animateGradient", options.animateGradient).putInt("zoneColor", options.zoneColor)
-            .putString("themeName", options.colors.name).putInt("color_background", options.colors.background).putInt("color_key", options.colors.key)
-            .putInt("color_text", options.colors.text).putInt("color_secondary", options.colors.accent)
-            .putInt("color_suggestions", options.colors.suggestions).putInt("color_pressed", options.colors.pressed)
-            .putInt("color_fade", options.colors.fadeColor).putInt("soundVolume", options.soundVolume).putInt("vibrationStrength", options.vibrationStrength)
-            .putInt("color_inverted", options.colors.invertedText).putInt("feedbackMillis", options.feedbackMillis).putBoolean("feedbackDefault36", true)
+            .putInt("gestureDefaultsVersion", 2).putBoolean("showZones", options.showZones).putBoolean("animateGradient", options.animateGradient)
+            .putThemeColors(options.colors, options.zoneColor).putBoolean("themeDefaults39", true)
+            .putInt("soundVolume", options.soundVolume).putInt("vibrationStrength", options.vibrationStrength)
+            .putInt("feedbackMillis", options.feedbackMillis).putBoolean("feedbackDefault36", true)
             .putInt("portraitHeightPercent", options.portraitHeight).putInt("landscapeHeightPercent", options.landscapeHeight)
             .putInt("portraitWidth", options.portraitWidth).putInt("suggestionSize", options.suggestionSize)
             .putInt("suggestionHeight", options.suggestionHeight).putBoolean("suggestions", options.suggestions)

@@ -6,7 +6,7 @@ import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.widget.TextView
 
-/** Shared feedback and hold-repeat for controls in the emoji browser. */
+/** Shared feedback for text controls and hold-repeat for the emoji browser. */
 class FeedbackTextView(context: Context) : TextView(context) {
     init { isSoundEffectsEnabled = false; isHapticFeedbackEnabled = false }
     private var icon: android.graphics.drawable.Drawable? = null
@@ -24,8 +24,11 @@ class FeedbackTextView(context: Context) : TextView(context) {
     private var opacity = 100
     private var highlightOpacity = 100
     private var highlightStyle = KeyHighlightStyle.FILL
-    private val borderPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val surfacePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val bounds = android.graphics.RectF()
+    var roundedKey = false
+    private var spaceHints: SpaceSwipeHints? = null
+    fun showSpaceArrows(actions: ZoneActions) { spaceHints = SpaceSwipeHints(context, actions); invalidate() }
     private var repeated = false
     private var cancelled = false
     private var repeatAction: (() -> Unit)? = null
@@ -48,18 +51,24 @@ class FeedbackTextView(context: Context) : TextView(context) {
         if (fade > 0) postInvalidateOnAnimation()
         val inside = if (highlightStyle == KeyHighlightStyle.FILL) strength else 0f
         val background = PressFade.surface(base, colors.pressed, colors.fadeColor, inside, opacity, highlightOpacity)
-        canvas.drawColor(background)
+        val density = resources.displayMetrics.density
+        val inset = if (roundedKey) 2 * density else density
+        bounds.set(inset, inset, width - inset, height - inset)
+        val corner = PressFade.keyCorner(height, density)
+        if (roundedKey) {
+            surfacePaint.color = background
+            canvas.drawRoundRect(bounds, corner, corner, surfacePaint)
+        } else canvas.drawColor(background)
         val textColor = PressFade.color(colors.text, colors.invertedText, inside)
         if (currentTextColor != textColor) setTextColor(textColor)
         super.onDraw(canvas)
-        val density = resources.displayMetrics.density
         if (highlightStyle == KeyHighlightStyle.BORDER) {
-            bounds.set(density, density, width - density, height - density)
-            PressFade.drawBorder(canvas, borderPaint, bounds, 8 * density, density,
+            PressFade.drawBorder(canvas, surfacePaint, bounds, corner, density,
                 PressFade.highlight(colors.pressed, colors.fadeColor, strength, highlightOpacity))
         }
         KeyboardIcons.draw(canvas, icon, width / 2f, height / 2f, minOf(22 * density, height * .5f), textColor)
         val hint = PressFade.color(colors.accent, colors.invertedText, inside)
+        spaceHints?.draw(canvas, width, height, density, hint)
         KeyboardIcons.draw(canvas, topIcon, width / 2f, 6 * density, 10 * density, hint)
         KeyboardIcons.draw(canvas, bottomIcon, width / 2f, height - 6 * density, 10 * density, hint)
     }

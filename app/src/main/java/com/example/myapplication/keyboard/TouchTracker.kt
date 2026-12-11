@@ -14,7 +14,7 @@ class TouchTracker {
     fun swipe(id: Int): SwipeCue? {
         val touch = touches[id] ?: return null
         val direction = touch.direction ?: return null
-        return if (direction.horizontal) SwipeCue((touch.x + touch.endX) / 2, (touch.y + touch.endY) / 2, direction)
+        return if (direction.horizontal && touch.key?.tap != KeyAction.text(" ")) SwipeCue((touch.x + touch.endX) / 2, (touch.y + touch.endY) / 2, direction)
         else SwipeCue(touch.keyX ?: return null, touch.keyY ?: return null, direction)
     }
     fun action(id: Int): KeyAction? = touches[id]?.action()

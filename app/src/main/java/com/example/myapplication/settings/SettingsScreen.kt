@@ -60,7 +60,9 @@ private fun SoulSettingsContent(onEnableKeyboard: () -> Unit, onChooseKeyboard: 
     }
     val pages = listOf("Home", "Layouts", "Gestures", "Appearance", "Suggestions", "Languages", "Emoji", "Help & sources")
     val save: (KeyboardOptions) -> Unit = { options = it; store.save(it) }
-    val theme = SoulThemes.presets.first { it.name == if (appSilver) "Silver" else "Pure Black" }.colors
+    val theme = if (appSilver) KeyboardTheme(background = 0xFFBFC4CB.toInt(), key = 0xFFE2E5E9.toInt(),
+        text = 0xFF24282D.toInt(), accent = 0xFF565D65.toInt(), pressed = 0xFF8E99A5.toInt(),
+        invertedText = 0xFF11151A.toInt()) else KeyboardTheme()
     SideEffect {
         (context as? android.app.Activity)?.window?.let { window ->
             androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {

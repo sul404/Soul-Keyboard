@@ -102,7 +102,7 @@ class SoulKeyboardView @JvmOverloads constructor(context: Context, attrs: Attrib
         setBackgroundColor(if (sharedBackground) android.graphics.Color.TRANSPARENT else theme.background)
         removeAllViews()
         value.keys.forEach { key ->
-            addView(SoulKeyView(context, key, theme, caps, enterLabel, locale, settings.keyOpacity, settings.highlightOpacity, settings.highlightStyle).apply {
+            addView(SoulKeyView(context, key, theme, caps, enterLabel, locale, settings).apply {
                 setOnClickListener { flash(key.id); performAction(key.tap) }
                 if (key.tap.type == ActionType.SHIFT) setOnLongClickListener { onAction(KeyAction(ActionType.CAPS_LOCK)); true }
             })
@@ -119,9 +119,13 @@ class SoulKeyboardView @JvmOverloads constructor(context: Context, attrs: Attrib
         val height = resolveSize(dp(250), heightMeasureSpec)
         setMeasuredDimension(width, height)
         keyLayout.keys.forEachIndexed { i, key ->
+            val keyWidth = ((key.x + key.width) * width / keyLayout.columns).roundToInt() -
+                (key.x * width / keyLayout.columns).roundToInt()
+            val keyHeight = ((key.y + key.height) * height / keyLayout.rows).roundToInt() -
+                (key.y * height / keyLayout.rows).roundToInt()
             getChildAt(i)?.measure(
-                MeasureSpec.makeMeasureSpec((width * key.width / keyLayout.columns).roundToInt().coerceAtLeast(1), MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec((height * key.height / keyLayout.rows).roundToInt().coerceAtLeast(1), MeasureSpec.EXACTLY))
+                MeasureSpec.makeMeasureSpec(keyWidth.coerceAtLeast(1), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(keyHeight.coerceAtLeast(1), MeasureSpec.EXACTLY))
         }
     }
 
@@ -195,7 +199,7 @@ class SoulKeyboardView @JvmOverloads constructor(context: Context, attrs: Attrib
 // Keys are constructed from layout data, never inflated from XML.
 @SuppressLint("ViewConstructor")
 private class SoulKeyView(context: Context, val key: KeySpec, private val theme: KeyboardTheme,
-    private var caps: Boolean, private val enterLabel: String, private val locale: java.util.Locale, private val opacity: Int, private val highlightOpacity: Int, private val highlightStyle: KeyHighlightStyle) : View(context) {
+    private var caps: Boolean, private val enterLabel: String, private val locale: java.util.Locale, private val options: KeyboardOptions) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val keyBounds = android.graphics.RectF()
     private val top = SwipeLabels.hint(key, key.up, locale)
@@ -203,6 +207,7 @@ private class SoulKeyView(context: Context, val key: KeySpec, private val theme:
     private val mainIcon = KeyboardIcons.drawable(context, KeyboardIcons.resource(key.tap.type, enterLabel))
     private val upIcon = KeyboardIcons.drawable(context, KeyboardIcons.resource(key.up.type))
     private val downIcon = KeyboardIcons.drawable(context, KeyboardIcons.resource(key.down.type))
+    private val spaceHints = if (key.tap == KeyAction.text(" ")) SpaceSwipeHints(context, options.spaceSwipes) else null
     private val scale = resources.displayMetrics.density
     private var glowStart = -1L
     private var glowDuration = 0
@@ -228,14 +233,14 @@ private class SoulKeyView(context: Context, val key: KeySpec, private val theme:
         val fade = PressFade.level(android.os.SystemClock.uptimeMillis(), glowStart, glowDuration)
         val strength = if (isPressed || (key.tap.type == ActionType.SHIFT && caps)) 1f else fade
         if (fade > 0) postInvalidateOnAnimation()
-        val inside = if (highlightStyle == KeyHighlightStyle.FILL) strength else 0f
-        paint.color = PressFade.surface(theme.key, theme.pressed, theme.fadeColor, inside, opacity, highlightOpacity)
+        val inside = if (options.highlightStyle == KeyHighlightStyle.FILL) strength else 0f
+        paint.color = PressFade.surface(theme.key, theme.pressed, theme.fadeColor, inside, options.keyOpacity, options.highlightOpacity)
         keyBounds.set(2 * scale, 2 * scale, width - 2 * scale, height - 2 * scale)
-        val radius = minOf(12 * scale, height * .24f)
+        val radius = PressFade.keyCorner(height, scale)
         canvas.drawRoundRect(keyBounds, radius, radius, paint)
-        if (highlightStyle == KeyHighlightStyle.BORDER) {
+        if (options.highlightStyle == KeyHighlightStyle.BORDER) {
             PressFade.drawBorder(canvas, paint, keyBounds, radius, scale,
-                PressFade.highlight(theme.pressed, theme.fadeColor, strength, highlightOpacity))
+                PressFade.highlight(theme.pressed, theme.fadeColor, strength, options.highlightOpacity))
         }
         paint.alpha = 255
         val label = when {
@@ -250,12 +255,14 @@ private class SoulKeyView(context: Context, val key: KeySpec, private val theme:
         paint.color = PressFade.color(theme.text, theme.invertedText, inside)
         val baseSize = if (label.length > 3) 14f else 21f
         paint.textSize = minOf(baseSize * scale, height * if (top.isNotEmpty() || bottom.isNotEmpty()) 0.40f else 0.55f)
-        val available = (width - 8 * scale).coerceAtLeast(1f)
+        val labelInset = if (spaceHints == null) 4 * scale else minOf(width * .25f, 24 * scale)
+        val available = (width - 2 * labelInset).coerceAtLeast(1f)
         if (paint.measureText(label) > available) paint.textSize *= available / paint.measureText(label)
         if (!KeyboardIcons.draw(canvas, mainIcon, width / 2f, height / 2f, minOf(23 * scale, height * .43f, width - 8 * scale), paint.color))
             canvas.drawText(label, width / 2f, height / 2f - (paint.ascent() + paint.descent()) / 2, paint)
         paint.typeface = Typeface.DEFAULT
         paint.color = PressFade.color(theme.accent, theme.invertedText, inside)
+        spaceHints?.draw(canvas, width, height, scale, paint.color)
         paint.textSize = minOf(10 * scale, height * 0.20f)
         fun drawHint(text: String, y: Float) {
             val short = if (text.length > 6) text.take(5) + "…" else text

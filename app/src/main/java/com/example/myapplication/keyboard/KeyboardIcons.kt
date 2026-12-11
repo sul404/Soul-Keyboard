@@ -49,3 +49,15 @@ object KeyboardIcons {
         icon.draw(canvas); return true
     }
 }
+
+internal class SpaceSwipeHints(context: Context, actions: ZoneActions) {
+    private val left = if (actions.left.type != ActionType.NONE) KeyboardIcons.drawable(context, R.drawable.ic_arrow_left) else null
+    private val right = if (actions.right.type != ActionType.NONE) KeyboardIcons.drawable(context, R.drawable.ic_arrow_right) else null
+
+    fun draw(canvas: Canvas, width: Int, height: Int, density: Float, color: Int) {
+        val inset = minOf(width * .15f, 16 * density)
+        val size = minOf(13 * density, inset * 1.4f, height * .37f)
+        KeyboardIcons.draw(canvas, left, inset, height / 2f, size, color)
+        KeyboardIcons.draw(canvas, right, width - inset, height / 2f, size, color)
+    }
+}

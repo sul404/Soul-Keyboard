@@ -62,7 +62,7 @@ class LayoutAndSuggestionsStabilityTest {
     @Test fun unchangedStatusDoesNotRecreateViewsAndSuggestionCallbacksStayFresh() {
         val view = CandidatesView(activity)
         activity.setContentView(view)
-        view.style(KeyboardTheme(), 18)
+        view.style(KeyboardOptions(suggestionSize = 18))
         view.show(emptyList(), "Download dictionary: English")
         shadowOf(Looper.getMainLooper()).idle()
         val row = view.row

@@ -185,7 +185,7 @@ object DefaultKeyboardLayouts {
                 }
                 KeySpec(label = letter, tap = KeyAction.text(letter),
                     up = KeyAction.text(upper),
-                    down = KeyAction.text(if (arabic && letter == "ظ") "،" else when (row) { 0 -> digitHints.getOrElse(i) { "" }; 1 -> symbolHints.getOrElse(i) { "" }
+                    down = KeyAction.text(if (arabic && letter == "ظ") "،" else if (arabic && letter == "د") ":" else when (row) { 0 -> digitHints.getOrElse(i) { "" }; 1 -> symbolHints.getOrElse(i) { "" }
                         else -> ((if (arabic) listOf("إ", "آ", "ئ", "لا", "لإ", "أ", "ؤ") else emptyList()) + symbolHints.drop(lines[1].size)).getOrElse(i) { "" } }), x = offset + i * keyWidth, y = row.toFloat(), width = keyWidth)
             }
         }
@@ -196,32 +196,39 @@ object DefaultKeyboardLayouts {
     }
     private fun numbers(): KeyboardLayout {
         val keys = mutableListOf<KeySpec>()
-        val common = listOf(listOf("@", "#", "!", "?"), listOf("(", ")", "'", "\""),
-            listOf(",", "&", ":", ";"), listOf("_", "%"))
-        val secondary = listOf(listOf("$", "€", "£", "¥"), listOf("[", "]", "{", "}"),
-            listOf("<", ">", "«", "»"), listOf("~", "`"))
-        common.forEachIndexed { row, values -> values.forEachIndexed { col, text ->
-            keys += KeySpec(label = text, tap = KeyAction.text(text), up = KeyAction.text(secondary[row][col]), x = col.toFloat() + if (row == 3) 2f else 0f, y = row.toFloat())
-        } }
-        val numberHints = listOf(listOf("^", "°", "²"), listOf("÷", "×", "±"), listOf("³", "√", "π"))
-        listOf("789", "456", "123").forEachIndexed { row, digits -> digits.forEachIndexed { col, digit ->
-            keys += KeySpec(label = digit.toString(), tap = KeyAction.text(digit.toString()),
-                up = KeyAction.text(numberHints[row][col]), x = 4f + col, y = row.toFloat())
-        } }
-        keys += KeySpec(label = "⌫", tap = KeyAction(ActionType.BACKSPACE), up = KeyAction(ActionType.DELETE_WORD), down = KeyAction(ActionType.REDO), x = 7f, y = 0f)
-        keys += KeySpec(label = "↵", tap = KeyAction(ActionType.ENTER), up = KeyAction(ActionType.SELECT_ALL),
-            down = KeyAction(ActionType.SYSTEM_KEYBOARD), x = 7f, y = 1f)
-        keys += KeySpec(label = "−", tap = KeyAction.text("-"), up = KeyAction.text("–"), x = 7f, y = 2f)
-        keys += KeySpec(label = "0", tap = KeyAction.text("0"), up = KeyAction.text("∞"), x = 4f, y = 3f, width = 2f)
-        keys += KeySpec(label = ".", tap = KeyAction.text("."), up = KeyAction.text("…"), x = 6f, y = 3f)
-        keys += KeySpec(label = "=", tap = KeyAction.text("="), up = KeyAction.text("≠"), x = 7f, y = 3f)
-        keys += KeySpec(label = "Space", tap = KeyAction.text(" "), up = KeyAction.text("."), down = KeyAction.text("?"),
-            x = 0f, y = 3f, width = 2f)
-        keys += KeySpec(label = "ABC", tap = KeyAction(ActionType.LETTERS), up = KeyAction(ActionType.SETTINGS),
-            down = KeyAction(ActionType.UNDO), x = 0f, y = 4f)
-        listOf("/" to "\\", "*" to "|", "+" to "≈", "×" to "x", "÷" to "y", "€" to "¢", "°" to "′").forEachIndexed { index, (tap, up) ->
-            keys += KeySpec(label = tap, tap = KeyAction.text(tap), up = KeyAction.text(up), x = index + 1f, y = 4f)
+        fun symbol(text: String, x: Float, y: Float, up: String, down: String = "", width: Float = 1f, height: Float = 1f) {
+            keys += KeySpec(label = text, tap = KeyAction.text(if (text == "−") "-" else text),
+                up = KeyAction.text(up), down = if (down.isEmpty()) KeyAction() else KeyAction.text(down),
+                x = x, y = y, width = width, height = height)
         }
+        val common = listOf(listOf("@", "#", "!", "?"), listOf("(", ")", "'", "\""),
+            listOf(",", "&", ":", ";"), listOf("_", "%", "×", "÷"))
+        val secondary = listOf(listOf("$", "€", "£", "¥"), listOf("[", "]", "{", "}"),
+            listOf("<", ">", "«", "»"), listOf("~", "`", "x", "y"))
+        common.forEachIndexed { row, values ->
+            values.forEachIndexed { col, text ->
+                val alternate = when (text) { "×" -> "*"; "÷" -> "/"; else -> "" }
+                symbol(text, col.toFloat(), row.toFloat(), secondary[row][col], alternate)
+            }
+        }
+        val digitHeight = 1.25f
+        val numberHints = listOf(listOf("^", "°", "²"), listOf("⁄", "·", "±"), listOf("³", "√", "π"))
+        listOf("789", "456", "123").forEachIndexed { row, digits -> digits.forEachIndexed { col, digit ->
+            symbol(digit.toString(), 4f + col, row * digitHeight, numberHints[row][col], height = digitHeight)
+        } }
+        symbol("0", 4f, 3 * digitHeight, "∞", width = 2f, height = digitHeight)
+        symbol(".", 6f, 3 * digitHeight, "…", height = digitHeight)
+        symbol("+", 7f, 0f, "≈", "|")
+        symbol("−", 7f, 1f, "–", "′")
+        symbol("=", 7f, 2f, "≠", "\\")
+        keys += KeySpec(label = "⌫", tap = KeyAction(ActionType.BACKSPACE), up = KeyAction(ActionType.DELETE_WORD),
+            down = KeyAction(ActionType.REDO), x = 7f, y = 3f)
+        keys += KeySpec(label = "↵", tap = KeyAction(ActionType.ENTER), up = KeyAction(ActionType.SELECT_ALL),
+            down = KeyAction(ActionType.SYSTEM_KEYBOARD), x = 7f, y = 4f)
+        keys += KeySpec(label = "ABC", tap = KeyAction(ActionType.LETTERS), up = KeyAction(ActionType.SETTINGS),
+            down = KeyAction(ActionType.UNDO), x = 0f, y = 4f, width = 2f)
+        keys += KeySpec(label = "Space", tap = KeyAction.text(" "), up = KeyAction.text("."), down = KeyAction.text("?"),
+            x = 2f, y = 4f, width = 2f)
         val used = keys.flatMap { listOf(it.tap.text, it.up.text) }.toSet()
         val extra = listOf("⁄", "·", "↑", "↓", "←", "→", "↔", "↕", "¢", "₹", "₩", "₽", "₿", "§", "¶", "•", "‰", "‱", "¡", "¿", "†", "‡", "©", "®", "™", "¬", "∑", "∏", "∫", "∂", "∆", "∈", "∉", "∩", "∪").filterNot { it in used }.iterator()
         val expanded = keys.map { if (it.tap.type == ActionType.TEXT && it.down.type == ActionType.NONE && extra.hasNext()) it.copy(down = KeyAction.text(extra.next())) else it }

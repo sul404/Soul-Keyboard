@@ -26,39 +26,25 @@ import org.json.JSONArray
 
 /** Portable themes contain only visual settings, never layouts or personal data. */
 object SoulThemes {
-    data class Theme(val name: String, val colors: KeyboardTheme, val zone: Int, val opacity: Int = 50, val highlight: Int = 100, val zoneFeedback: Boolean = true) {
-        fun apply(options: KeyboardOptions) = options.copy(colors = colors, zoneColor = zone, highlightOpacity = highlight, zoneFeedback = zoneFeedback)
+    data class Theme(val name: String, val colors: KeyboardTheme, val zone: Int,
+        val opacity: Int = DEFAULT_KEY_OPACITY, val highlight: Int = DEFAULT_HIGHLIGHT_OPACITY, val zoneFeedback: Boolean = true) {
+        fun apply(options: KeyboardOptions) = options.copy(colors = colors, zoneColor = zone,
+            keyOpacity = opacity, highlightOpacity = highlight, zoneFeedback = zoneFeedback)
     }
     private fun preset(name: String, bg: String, key: String, text: String, secondary: String, press: String, inverse: String, zone: String): Theme {
         fun c(hex: String) = AndroidColor.parseColor("#" + hex)
         return Theme(name, KeyboardTheme(name, c(bg), c(key), c(text), c(secondary), c(text), c(press), c(inverse), c(press)), c(zone))
     }
-    private val featured = listOf(
-        preset("Inkwell", "111B32", "26334D", "F2F5FE", "B8C7E2", "9CB6E7", "182238", "263D68"),
+    val presets = listOf(
+        preset("Inkwell", "040711", "182338", "EDF3FF", "AABAD9", "6688BC", "071125", "0B1428"),
         preset("Deep Turquoise", "062C2D", "154343", "ECFAF8", "A4D8D0", "79CBBB", "092A2A", "196362"),
-        preset("Black & Gold", "100F0D", "29251C", "F7F0DE", "D9BB77", "D6B25D", "20170D", "4D3B20"),
-        preset("White & Gold", "F9F7F1", "FFFDF8", "3A2C16", "77603B", "DCC58D", "2B2010", "E4D3A9"),
+        preset("Black & Gold", "030303", "252525", "DFB867", "C7A25E", "353535", "DFB867", "101010"),
+        preset("White & Gold", "FFFFFF", "E7E7E7", "856019", "8D651E", "DDDDDD", "856019", "F2F2F2"),
         preset("Slate Gray", "5E656D", "39404A", "F7F8FA", "D0D6DF", "BEC8D6", "242B34", "79838F"),
         preset("Ink to Teal", "121A34", "293747", "F0FAF9", "AFCED4", "9BD4CB", "132D36", "206864"),
         preset("Burgundy to Ink", "13182F", "3F2C41", "FFF2F1", "E3BCC9", "D4AAB7", "281C32", "652F4A"),
     )
-    val presets = featured + listOf(
-        preset("Pure White", "FFFFFF", "FFFFFF", "202124", "62666B", "D5DAE0", "16191D", "ECEEF1").copy(opacity = 100),
-        preset("Pure Black", "000000", "17191C", "F4F5F7", "B1B5BB", "5B6169", "FFFFFF", "171A1F").copy(opacity = 100),
-        preset("Silver", "BFC4CB", "E2E5E9", "24282D", "565D65", "8E99A5", "11151A", "C3C8CF").copy(opacity = 100),
-        preset("Midnight", "101B2D", "243A56", "EEF5FF", "A1B8D7", "91C4FF", "142940", "315B8A"),
-        preset("Forest", "13251E", "2B493B", "ECF7EF", "A6C7B1", "94D8AA", "163A24", "387653"),
-        preset("Plum", "281D32", "493451", "FAEDFF", "CFB1DC", "DDB5F3", "3A194C", "805790"),
-        preset("Cloud", "E9EFF7", "FFFFFF", "182B45", "516683", "598BCB", "FFFFFF", "B2C7E5"),
-        preset("Sand", "F2EBDD", "FFF9EC", "403527", "7E6A50", "AE7C43", "FFFFFF", "D8BD91"),
-        preset("Graphite", "111214", "292B2F", "F1F2F4", "A5ABB5", "9FAABA", "12151A", "252A32"),
-        preset("Deep Ocean", "081A21", "16343D", "E3F5FA", "95B9C5", "67C8DF", "09202A", "174653"),
-        preset("Ember", "211513", "3C2824", "FBECE5", "C9A89A", "E7AC8C", "301912", "57352B"),
-        preset("Aurora", "101B28", "304A56", "ECFFF8", "9CD8CC", "66E5BC", "102A27", "355381"),
-        preset("Porcelain", "F2F0EA", "FFFEFA", "303F49", "758691", "ADC8D8", "1C303C", "D3DDD8"),
-        preset("Neon Ink", "12101D", "29223D", "F6F1FF", "BEA5EA", "D4EE6A", "1C2023", "54356F"),
-        preset("Rose", "F5E9EF", "FFF7FB", "492A3B", "876375", "B76B94", "FFFFFF", "DCAAC4"))
-    val featuredCount = featured.size + 3
+    val default = presets.first()
     fun current(name: String, options: KeyboardOptions) = Theme(name, options.colors.copy(name = name), options.zoneColor, options.keyOpacity, options.highlightOpacity, options.zoneFeedback)
     fun encode(theme: Theme): String = JSONObject().put("format", "soul-keyboard-theme").put("version", 1).put("name", theme.name)
         .put("background", theme.colors.background).put("key", theme.colors.key).put("text", theme.colors.text)
@@ -94,7 +80,6 @@ fun ThemeSettings(options: KeyboardOptions, save: (KeyboardOptions) -> Unit) {
     }.getOrDefault(emptyList())) }
     var selectedTile by remember { mutableStateOf(prefs.getString("selectedThemeTile", null)) }
     fun selectTile(id: String) { selectedTile = id; prefs.edit().putString("selectedThemeTile", id).apply() }
-    var showClassic by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var naming by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
@@ -138,11 +123,7 @@ fun ThemeSettings(options: KeyboardOptions, save: (KeyboardOptions) -> Unit) {
         editorError = ""; naming = true
     }
     UiText("Themes", style = MaterialTheme.typography.titleMedium)
-    val classicIndices = SoulThemes.featuredCount until SoulThemes.presets.size
-    val visibleIndices = (0 until SoulThemes.featuredCount).toList() +
-        (if (showClassic || selectedIndex in classicIndices) classicIndices.toList() else emptyList()) +
-        (SoulThemes.presets.size until themes.size)
-    visibleIndices.chunked(4).forEach { row ->
+    themes.indices.chunked(4).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             row.forEach { index ->
                 val theme = themes[index]
@@ -159,9 +140,6 @@ fun ThemeSettings(options: KeyboardOptions, save: (KeyboardOptions) -> Unit) {
             }
             repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
         }
-    }
-    if (selectedIndex !in classicIndices) {
-        CompactButton({ showClassic = !showClassic }) { UiText(if (showClassic) "Hide classic themes" else "Show classic themes") }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         CompactButton({ openEditor() }) { UiText("Add custom") }

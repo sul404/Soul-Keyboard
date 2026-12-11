@@ -9,7 +9,9 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.example.myapplication.keyboard.FeedbackTextView
 import com.example.myapplication.keyboard.KeyboardTheme
+import com.example.myapplication.settings.KeyboardOptions
 
 class CandidatesView(context: Context) : LinearLayout(context) {
     internal val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
@@ -18,7 +20,8 @@ class CandidatesView(context: Context) : LinearLayout(context) {
         isFillViewport = true
         addView(row, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
     }
-    private val recent = TextView(context).apply {
+    private val recent = FeedbackTextView(context).apply {
+        roundedKey = true
         text = "—"
         gravity = Gravity.CENTER
         setSingleLine(true)
@@ -51,11 +54,13 @@ class CandidatesView(context: Context) : LinearLayout(context) {
         addView(wordsScroll, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         addView(recent, LayoutParams(dp(86), LayoutParams.MATCH_PARENT).apply { setMargins(dp(3), dp(4), dp(6), dp(4)) })
     }
-    fun style(value: KeyboardTheme, size: Int) {
-        if (theme != value || fontSize != size.toFloat()) shownWords = null
-        if (theme != value) recent.setTextColor(value.text)
+    fun style(options: KeyboardOptions) {
+        val value = options.colors
+        val size = options.suggestionSize.toFloat()
+        if (theme != value || fontSize != size) shownWords = null
+        recent.style(value, value.key, options.feedbackMillis, options.keyOpacity, options.highlightOpacity, options.highlightStyle)
         theme = value
-        fontSize = size.toFloat()
+        fontSize = size
     }
     fun showRecent(value: String?) {
         recentValue = value
@@ -77,7 +82,7 @@ class CandidatesView(context: Context) : LinearLayout(context) {
         val value = calculation ?: recentValue
         recent.text = value ?: "—"
         recent.contentDescription = value
-        recent.setOnClickListener(insertCalculation?.let { callback -> View.OnClickListener { callback() } })
+        recent.setOnClickListener(insertCalculation?.let { callback -> View.OnClickListener { recent.flash(); callback() } })
         recent.textDirection = if (calculation != null) TEXT_DIRECTION_LTR else TEXT_DIRECTION_FIRST_STRONG
         recent.isClickable = insertCalculation != null
         recent.isFocusable = insertCalculation != null

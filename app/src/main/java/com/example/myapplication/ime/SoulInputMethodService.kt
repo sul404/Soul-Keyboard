@@ -85,7 +85,6 @@ class SoulInputMethodService : InputMethodService() {
     }
     private var language = "en"
     private var page = "letters"
-    private var emojiReturnPage = "letters"
     private val shift = ShiftState()
     private val caps get() = shift.active
     private var options = KeyboardOptions()
@@ -160,7 +159,6 @@ class SoulInputMethodService : InputMethodService() {
         invalidateSuggestions()
         keyboard?.cancelTouches()
         if (!restarting) {
-            emojiReturnPage = "letters"
             shift.reset()
             val inputClass = (attribute?.inputType ?: 0) and InputType.TYPE_MASK_CLASS
             page = if (inputClass == InputType.TYPE_CLASS_NUMBER || inputClass == InputType.TYPE_CLASS_PHONE ||
@@ -206,7 +204,7 @@ class SoulInputMethodService : InputMethodService() {
         panel?.style(options)
         candidates?.apply {
             layoutParams = LinearLayout.LayoutParams(-1, dp(headerHeight))
-            style(theme, options.suggestionSize)
+            style(options)
             emojiMore = false
             translationEnabled = page == "letters" && translationAvailable()
             if (page != "letters") show(emptyList())
@@ -239,7 +237,9 @@ class SoulInputMethodService : InputMethodService() {
                 main.post {
                     if (viewActive && page == "emoji" && request == emojiRequest && panel === body && body != null) {
                         swipePanel.removeAllViews()
-                        swipePanel.addView(EmojiBrowserView(this, catalog, emojis, theme, ::handleAction, SuggestionPrivacy.forEmojiHistory(currentInputEditorInfo?.inputType ?: 0, currentInputEditorInfo?.imeOptions ?: 0), options.feedbackMillis, options.keyOpacity, language, options.highlightOpacity, options.highlightStyle))
+                        swipePanel.addView(EmojiBrowserView(this, catalog, emojis, theme, ::handleAction,
+                            SuggestionPrivacy.forEmojiHistory(currentInputEditorInfo?.inputType ?: 0, currentInputEditorInfo?.imeOptions ?: 0),
+                            options.feedbackMillis, options.keyOpacity, language, options.highlightOpacity, options.highlightStyle, options.spaceSwipes))
                     }
                 }
             }
@@ -337,13 +337,10 @@ class SoulInputMethodService : InputMethodService() {
                 if (!sendDefaultEditorAction(true)) editing { sendKeyChar('\n') }
             }
             ActionType.CLIPBOARD -> { closeTranslation(); captureClipboard(); page = "clipboard"; scheduleLayoutChange() }
-            ActionType.NUMPAD -> { page = if (page == "numbers") "letters" else "numbers"; scheduleLayoutChange() }
+            ActionType.NUMPAD -> { page = toggledPage("numbers"); scheduleLayoutChange() }
             ActionType.EMOJI -> {
                 closeTranslation()
-                if (page == "emoji") page = emojiReturnPage else {
-                    emojiReturnPage = if (page == "numbers") "numbers" else "letters"
-                    page = "emoji"
-                }
+                page = toggledPage("emoji")
                 scheduleLayoutChange()
             }
             ActionType.LETTERS -> { page = "letters"; scheduleLayoutChange() }
@@ -365,6 +362,8 @@ class SoulInputMethodService : InputMethodService() {
             ActionType.SYSTEM_KEYBOARD -> getSystemService(InputMethodManager::class.java).showInputMethodPicker()
         }
     }
+    private fun toggledPage(target: String) = if (page == target) "letters" else target
+
     private fun updateRecent(action: KeyAction) {
         val info = currentInputEditorInfo
         val label = when (action.type) {
@@ -376,8 +375,8 @@ class SoulInputMethodService : InputMethodService() {
             }
             ActionType.DELETE_WORD -> "Del word"
             ActionType.FORWARD_DELETE -> "Delete"
-            ActionType.NUMPAD -> if (page == "numbers") "ABC" else "Numbers"
-            ActionType.EMOJI -> if (page == "emoji") if (emojiReturnPage == "numbers") "Numbers" else "ABC" else "Emoji"
+            ActionType.NUMPAD -> if (toggledPage("numbers") == "letters") "ABC" else "Numbers"
+            ActionType.EMOJI -> if (toggledPage("emoji") == "letters") "ABC" else "Emoji"
             ActionType.LETTERS -> "ABC"
             ActionType.ENTER -> "Enter"
             ActionType.LANGUAGE -> "Next layout"

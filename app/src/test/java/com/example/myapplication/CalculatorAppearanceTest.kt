@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Looper
 import android.text.InputType
+import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
@@ -20,8 +21,8 @@ import java.util.concurrent.TimeUnit
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.util.ReflectionHelpers
 import com.example.myapplication.keyboard.KeyHighlightStyle
-import com.example.myapplication.keyboard.KeyboardTheme
 import com.example.myapplication.keyboard.PressFade
+import com.example.myapplication.settings.KeyboardOptions
 import com.example.myapplication.settings.KeyboardPreferences
 import com.example.myapplication.settings.SoulThemes
 import com.example.myapplication.suggestions.CandidatesView
@@ -37,15 +38,20 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [28])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CalculatorAppearanceTest {
-    @Test fun frameFreeResultTemporarilyReplacesAndRestoresFeedbackAndOnlyItIsClickable() {
+    @Test fun roundedKeySurfaceShowsTheResultAndRestoresFeedbackAfterwards() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val bar = CandidatesView(activity)
-        bar.style(KeyboardTheme(), 16)
+        bar.style(KeyboardOptions())
         val end = bar.getChildAt(1) as TextView
         var insertions = 0
         bar.showRecent("×")
         assertFalse(end.isClickable)
-        assertNull(end.background)
+        end.measure(MeasureSpec.makeMeasureSpec(86, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(32, MeasureSpec.EXACTLY))
+        end.layout(0, 0, 86, 32)
+        val surface = Bitmap.createBitmap(86, 32, Bitmap.Config.ARGB_8888)
+        end.draw(Canvas(surface))
+        assertEquals(0, Color.alpha(surface.getPixel(0, 0)))
+        assertEquals(255 * 25 / 100, Color.alpha(surface.getPixel(12, 16)))
         bar.showCalculation("25") { insertions++ }
         assertEquals("25", end.text.toString())
         assertTrue(end.performClick())
@@ -114,9 +120,20 @@ class CalculatorAppearanceTest {
         val preferences = KeyboardPreferences(activity)
         val options = preferences.load()
         assertEquals(KeyHighlightStyle.FILL, options.highlightStyle)
+        assertEquals(25, options.keyOpacity)
+        assertEquals(60, options.highlightOpacity)
         preferences.save(options.copy(highlightStyle = KeyHighlightStyle.BORDER))
         assertEquals(KeyHighlightStyle.BORDER, preferences.load().highlightStyle)
-        assertTrue(SoulThemes.presets.take(SoulThemes.featuredCount).any { it.name == "Black & Gold" })
-        assertTrue(SoulThemes.presets.any { it.name == "Midnight" })
+        val blackGold = SoulThemes.presets.single { it.name == "Black & Gold" }
+        val whiteGold = SoulThemes.presets.single { it.name == "White & Gold" }
+        assertEquals(Color.rgb(223, 184, 103), blackGold.colors.text)
+        assertEquals(Color.rgb(133, 96, 25), whiteGold.colors.text)
+        assertTrue(SoulThemes.presets.none { it.name == "Midnight" || it.name == "Pure Black" })
+        preferences.prefs.edit().remove("themeDefaults39").putString("themeName", "Midnight")
+            .putString("selectedThemeTile", "preset:Midnight").putInt("keyOpacity", 50).putInt("highlightOpacity", 77).commit()
+        val migrated = preferences.load()
+        assertEquals("Inkwell", migrated.colors.name)
+        assertEquals(25, migrated.keyOpacity)
+        assertEquals(77, migrated.highlightOpacity)
     }
 }

@@ -187,7 +187,7 @@ internal object SettingsBackup {
     private val keyboardBooleans = setOf(
         "animateGradient", "bundledSuggestions23", "defaultsV14", "defaultsV15", "feedbackDefault36", "fixedBuiltins30", "gestureDefaultRepair22",
         "hideLetterControls", "layoutSelection31", "legacyThemeTileV1", "sentenceTranslation", "showZones",
-        "spaceSwipeDefaults37", "splitZones", "suggestions", "zoneColorsDefaultV2", "zoneFeedback",
+        "spaceSwipeDefaults37", "splitZones", "suggestions", "themeDefaults39", "zoneColorsDefaultV2", "zoneFeedback",
     )
     private val keyboardInts = setOf(
         "bottomGapDefaultVersion", "bottomGapQuarters", "columns", "defaultsV13", "feedbackMillis",

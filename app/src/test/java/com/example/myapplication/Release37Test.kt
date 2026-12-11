@@ -33,15 +33,26 @@ class Release37Test {
         val numbers = DefaultKeyboardLayouts.get("numbers")
         assertNull(numbers.validate())
         assertEquals(5f, numbers.rows)
-        assertEquals(5, numbers.keys.map { it.y }.distinct().size)
+        val digitsAndDecimal = numbers.keys.filter { it.tap.text in ('0'..'9').map(Char::toString) + "." }
+        assertEquals(11, digitsAndDecimal.size)
+        assertEquals(setOf(0f, 1.25f, 2.5f, 3.75f), digitsAndDecimal.map { it.y }.toSet())
+        assertTrue(digitsAndDecimal.all { it.height == 1.25f })
         val space = numbers.keys.single { it.tap.text == " " }
         assertEquals(2f, space.width)
-        assertTrue(space.y < numbers.rows - 1)
+        assertEquals(2f, space.x)
+        assertEquals(4f, space.y)
+        val lettersKey = numbers.keys.single { it.tap.type == ActionType.LETTERS }
+        assertEquals(2f, lettersKey.width)
+        assertEquals(0f, lettersKey.x)
+        assertEquals(space.y, lettersKey.y)
         val enter = numbers.keys.single { it.tap.type == ActionType.ENTER }
         val delete = numbers.keys.single { it.tap.type == ActionType.BACKSPACE }
         assertEquals(delete.x, enter.x)
         assertEquals(delete.width, enter.width)
         assertEquals(delete.y + 1, enter.y)
+        assertEquals(listOf("+", "-", "="), numbers.keys.filter { it.x == enter.x && it.y < delete.y }
+            .sortedBy { it.y }.map { it.tap.text })
+        assertEquals(":", DefaultKeyboardLayouts.get("ar").keys.single { it.tap.text == "د" }.down.text)
         assertEquals(ActionType.SYSTEM_KEYBOARD, enter.down.type)
         assertFalse(numbers.keys.any { it.tap.type in setOf(ActionType.CLIPBOARD, ActionType.LANGUAGE) })
         for (id in listOf("ar", "en", "fr")) {
@@ -62,14 +73,16 @@ class Release37Test {
             tracker.move(id, x + dx, y + dy, 24f)
             return tracker.swipe(id) to tracker.up(id, x + dx, y + dy, 24f)?.type
         }
-        assertEquals(SwipeCue(215f, 350f, SwipeDirection.LEFT) to ActionType.PREVIOUS_LANGUAGE,
+        val space = layout.keys.single { it.tap.text == " " }
+        val spaceCenter = (space.x + space.width / 2) * 50
+        assertEquals(SwipeCue(spaceCenter, 350f, SwipeDirection.LEFT) to ActionType.PREVIOUS_LANGUAGE,
             swipe(1, 235f, 350f, -40f, 0f))
-        assertEquals(ActionType.LANGUAGE, swipe(2, 235f, 350f, 40f, 0f).second)
+        assertEquals(SwipeCue(spaceCenter, 350f, SwipeDirection.RIGHT) to ActionType.LANGUAGE,
+            swipe(2, 330f, 365f, 55f, 0f))
         assertEquals(ActionType.EMOJI, swipe(3, 150f, 220f, -45f, 0f).second)
         assertEquals(ActionType.NUMPAD, swipe(4, 150f, 220f, 45f, 0f).second)
-        val space = layout.keys.single { it.tap.text == " " }
         val (vertical, result) = swipe(5, 155f, 345f, 3f, -49f)
-        assertEquals(SwipeCue((space.x + space.width / 2) * 50, 350f, SwipeDirection.UP), vertical)
+        assertEquals(SwipeCue(spaceCenter, 350f, SwipeDirection.UP), vertical)
         assertEquals(ActionType.TEXT, result)
     }
 
@@ -129,6 +142,19 @@ class Release37Test {
             keyboard.onAction(KeyAction(ActionType.DELETE_WORD))
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals("Del word", recent())
+            val right = SwipeCue(10f, 10f, SwipeDirection.RIGHT)
+            val left = right.copy(direction = SwipeDirection.LEFT)
+            fun swipe(cue: SwipeCue, action: ActionType, expectedPage: String) {
+                keyboard.onSwipe?.invoke(cue, KeyAction(action))
+                assertEquals(expectedPage, ReflectionHelpers.getField<String>(service, "page"))
+            }
+            swipe(right, ActionType.NUMPAD, "numbers")
+            swipe(left, ActionType.EMOJI, "emoji")
+            swipe(left, ActionType.EMOJI, "letters")
+            assertEquals("ABC", recent())
+            swipe(left, ActionType.EMOJI, "emoji")
+            swipe(right, ActionType.NUMPAD, "numbers")
+            swipe(right, ActionType.NUMPAD, "letters")
             start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
             keyboard.onAction(KeyAction.text("s"))
             assertEquals("—", recent())

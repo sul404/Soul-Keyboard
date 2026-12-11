@@ -67,7 +67,7 @@ internal class EmojiSwipePanel(
             claimed = null
             if (event.actionMasked == MotionEvent.ACTION_UP && swipe != null) {
                 val key = bottomSwipe
-                val cue = if (!claimedDirection.horizontal && key != null) SwipeCue(key.x, key.y, claimedDirection)
+                val cue = if (key != null && (key.space || !claimedDirection.horizontal)) SwipeCue(key.x, key.y, claimedDirection)
                     else SwipeCue((startX + event.x) / 2, (startY + event.y) / 2, claimedDirection)
                 onSwipe(cue, swipe)
             }
