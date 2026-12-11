@@ -33,7 +33,16 @@ object SoulThemes {
         fun c(hex: String) = AndroidColor.parseColor("#" + hex)
         return Theme(name, KeyboardTheme(name, c(bg), c(key), c(text), c(secondary), c(text), c(press), c(inverse), c(press)), c(zone))
     }
-    val presets = listOf(
+    private val featured = listOf(
+        preset("Inkwell", "111B32", "26334D", "F2F5FE", "B8C7E2", "9CB6E7", "182238", "263D68"),
+        preset("Deep Turquoise", "062C2D", "154343", "ECFAF8", "A4D8D0", "79CBBB", "092A2A", "196362"),
+        preset("Black & Gold", "100F0D", "29251C", "F7F0DE", "D9BB77", "D6B25D", "20170D", "4D3B20"),
+        preset("White & Gold", "F9F7F1", "FFFDF8", "3A2C16", "77603B", "DCC58D", "2B2010", "E4D3A9"),
+        preset("Slate Gray", "5E656D", "39404A", "F7F8FA", "D0D6DF", "BEC8D6", "242B34", "79838F"),
+        preset("Ink to Teal", "121A34", "293747", "F0FAF9", "AFCED4", "9BD4CB", "132D36", "206864"),
+        preset("Burgundy to Ink", "13182F", "3F2C41", "FFF2F1", "E3BCC9", "D4AAB7", "281C32", "652F4A"),
+    )
+    val presets = featured + listOf(
         preset("Pure White", "FFFFFF", "FFFFFF", "202124", "62666B", "D5DAE0", "16191D", "ECEEF1").copy(opacity = 100),
         preset("Pure Black", "000000", "17191C", "F4F5F7", "B1B5BB", "5B6169", "FFFFFF", "171A1F").copy(opacity = 100),
         preset("Silver", "BFC4CB", "E2E5E9", "24282D", "565D65", "8E99A5", "11151A", "C3C8CF").copy(opacity = 100),
@@ -49,6 +58,7 @@ object SoulThemes {
         preset("Porcelain", "F2F0EA", "FFFEFA", "303F49", "758691", "ADC8D8", "1C303C", "D3DDD8"),
         preset("Neon Ink", "12101D", "29223D", "F6F1FF", "BEA5EA", "D4EE6A", "1C2023", "54356F"),
         preset("Rose", "F5E9EF", "FFF7FB", "492A3B", "876375", "B76B94", "FFFFFF", "DCAAC4"))
+    val featuredCount = featured.size + 3
     fun current(name: String, options: KeyboardOptions) = Theme(name, options.colors.copy(name = name), options.zoneColor, options.keyOpacity, options.highlightOpacity, options.zoneFeedback)
     fun encode(theme: Theme): String = JSONObject().put("format", "soul-keyboard-theme").put("version", 1).put("name", theme.name)
         .put("background", theme.colors.background).put("key", theme.colors.key).put("text", theme.colors.text)
@@ -84,6 +94,7 @@ fun ThemeSettings(options: KeyboardOptions, save: (KeyboardOptions) -> Unit) {
     }.getOrDefault(emptyList())) }
     var selectedTile by remember { mutableStateOf(prefs.getString("selectedThemeTile", null)) }
     fun selectTile(id: String) { selectedTile = id; prefs.edit().putString("selectedThemeTile", id).apply() }
+    var showClassic by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var naming by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
@@ -127,22 +138,30 @@ fun ThemeSettings(options: KeyboardOptions, save: (KeyboardOptions) -> Unit) {
         editorError = ""; naming = true
     }
     UiText("Themes", style = MaterialTheme.typography.titleMedium)
-    themes.chunked(4).forEachIndexed { rowIndex, row ->
+    val classicIndices = SoulThemes.featuredCount until SoulThemes.presets.size
+    val visibleIndices = (0 until SoulThemes.featuredCount).toList() +
+        (if (showClassic || selectedIndex in classicIndices) classicIndices.toList() else emptyList()) +
+        (SoulThemes.presets.size until themes.size)
+    visibleIndices.chunked(4).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            row.forEachIndexed { columnIndex, theme ->
-                val isSelected = selectedIndex == rowIndex * 4 + columnIndex
+            row.forEach { index ->
+                val theme = themes[index]
+                val isSelected = selectedIndex == index
                 val shape = RoundedCornerShape(12.dp)
                 Box(Modifier.weight(1f).aspectRatio(1f)
                     .border(if (isSelected) 3.dp else 0.dp, if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent, shape)
                     .padding(3.dp).clip(RoundedCornerShape(8.dp))
-                    .background(Brush.linearGradient(listOf(Color(theme.colors.key), Color(theme.zone), Color(theme.colors.background))))
+                    .background(Brush.linearGradient(listOf(Color(theme.colors.background), Color(theme.zone))))
                     .semantics { selected = isSelected }
-                    .clickable { selectTile(tileId(rowIndex * 4 + columnIndex)); save(theme.apply(options)); message = "" }.padding(4.dp)) {
+                    .clickable { selectTile(tileId(index)); save(theme.apply(options)); message = "" }.padding(5.dp)) {
                     UiText(theme.name, color = Color(theme.colors.text), style = MaterialTheme.typography.labelSmall)
                 }
             }
             repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
         }
+    }
+    if (selectedIndex !in classicIndices) {
+        CompactButton({ showClassic = !showClassic }) { UiText(if (showClassic) "Hide classic themes" else "Show classic themes") }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         CompactButton({ openEditor() }) { UiText("Add custom") }

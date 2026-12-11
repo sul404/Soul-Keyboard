@@ -2,14 +2,13 @@ package com.example.myapplication.suggestions
 
 import android.content.Context
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.View
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.graphics.ColorUtils
 import com.example.myapplication.keyboard.KeyboardTheme
 
 class CandidatesView(context: Context) : LinearLayout(context) {
@@ -29,6 +28,9 @@ class CandidatesView(context: Context) : LinearLayout(context) {
         setPadding(dp(6), 0, dp(6), 0)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
     }
+    private var recentValue: String? = null
+    private var calculation: String? = null
+    private var insertCalculation: (() -> Unit)? = null
     private var fontSize = 18f
     private var theme: KeyboardTheme? = null
     var onTranslate: () -> Unit = {}
@@ -51,20 +53,35 @@ class CandidatesView(context: Context) : LinearLayout(context) {
     }
     fun style(value: KeyboardTheme, size: Int) {
         if (theme != value || fontSize != size.toFloat()) shownWords = null
-        if (theme != value) {
-            recent.setTextColor(value.text)
-            recent.background = GradientDrawable().apply {
-                setColor(ColorUtils.blendARGB(value.background, value.key, .78f))
-                setStroke(dp(1), ColorUtils.setAlphaComponent(value.text, 45))
-                cornerRadius = dp(8).toFloat()
-            }
-        }
+        if (theme != value) recent.setTextColor(value.text)
         theme = value
         fontSize = size.toFloat()
     }
     fun showRecent(value: String?) {
+        recentValue = value
+        if (calculation == null) updateRecentDisplay()
+    }
+    fun showCalculation(value: String?, onInsert: (() -> Unit)? = null) {
+        if (value == null && calculation == null) return
+        val widthChanged = (calculation == null) != (value == null)
+        calculation = value
+        insertCalculation = onInsert
+        if (widthChanged) {
+            val params = recent.layoutParams
+            params.width = dp(if (value == null) 86 else 112)
+            recent.layoutParams = params
+        }
+        updateRecentDisplay()
+    }
+    private fun updateRecentDisplay() {
+        val value = calculation ?: recentValue
         recent.text = value ?: "—"
         recent.contentDescription = value
+        recent.setOnClickListener(insertCalculation?.let { callback -> View.OnClickListener { callback() } })
+        recent.textDirection = if (calculation != null) TEXT_DIRECTION_LTR else TEXT_DIRECTION_FIRST_STRONG
+        recent.isClickable = insertCalculation != null
+        recent.isFocusable = insertCalculation != null
+        recent.setTextSize(if (calculation != null && calculation.orEmpty().length > 13) 10f else 12f)
     }
     fun show(words: List<String>, status: String = "", onSelect: (String) -> Unit = {}) {
         pendingRender?.let(::removeCallbacks)

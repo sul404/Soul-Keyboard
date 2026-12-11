@@ -27,6 +27,7 @@ data class KeyboardOptions(
     val portraitOneHand: String = "off",
     val animateGradient: Boolean = false,
     val spaceSwipes: ZoneActions = defaultSpaceSwipes(),
+    val highlightStyle: KeyHighlightStyle = KeyHighlightStyle.FILL,
 )
 data class LayoutProfile(val id: String, val title: String, val language: String)
 
@@ -188,13 +189,14 @@ class KeyboardPreferences(private val context: Context) {
             prefs.getBoolean("animateGradient", false), runCatching {
                 val json = JSONObject(prefs.getString("spaceSwipes", null) ?: return@runCatching defaultSpaceSwipes())
                 ZoneActions(readAction(json.getJSONObject("left")), readAction(json.getJSONObject("right")))
-            }.getOrDefault(defaultSpaceSwipes()))
+            }.getOrDefault(defaultSpaceSwipes()),
+            KeyHighlightStyle.entries.firstOrNull { it.name == prefs.getString("highlightStyle", null) } ?: KeyHighlightStyle.FILL)
     }
     private fun zoneJson(zone: ZoneActions) = JSONObject().put("left", actionJson(zone.left)).put("right", actionJson(zone.right))
     private fun zonesJson(zones: List<ZoneActions>) = JSONArray().also { array -> zones.forEach { array.put(zoneJson(it)) } }
 
     fun save(options: KeyboardOptions) {
-        prefs.edit().putString("portraitOneHand", options.portraitOneHand).putBoolean("zoneFeedback", options.zoneFeedback).putBoolean("hideLetterControls", options.hideLetterControls).putInt("highlightOpacity", options.highlightOpacity).putString("landscapeOneHand", options.oneHand).putInt("bottomGapDefaultVersion", 2).remove("theme").putInt("keyOpacity", options.keyOpacity)
+        prefs.edit().putString("portraitOneHand", options.portraitOneHand).putBoolean("zoneFeedback", options.zoneFeedback).putBoolean("hideLetterControls", options.hideLetterControls).putInt("highlightOpacity", options.highlightOpacity).putString("highlightStyle", options.highlightStyle.name).putString("landscapeOneHand", options.oneHand).putInt("bottomGapDefaultVersion", 2).remove("theme").putInt("keyOpacity", options.keyOpacity)
             .putInt("gestureDefaultsVersion", 2).putBoolean("showZones", options.showZones).putBoolean("animateGradient", options.animateGradient).putInt("zoneColor", options.zoneColor)
             .putString("themeName", options.colors.name).putInt("color_background", options.colors.background).putInt("color_key", options.colors.key)
             .putInt("color_text", options.colors.text).putInt("color_secondary", options.colors.accent)

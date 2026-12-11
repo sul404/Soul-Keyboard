@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val calculatorPreview = providers.gradleProperty("soulCalculatorPreview").isPresent
 val sideBySide = providers.gradleProperty("soulSideBySide").isPresent
 
 android {
@@ -16,9 +17,9 @@ android {
         applicationId = "com.example.myapplication"
         minSdk = 24
         targetSdk = 36
-        versionCode = 37
-        versionName = "0.37"
-        manifestPlaceholders["soulAppLabel"] = "@string/app_name"
+        versionCode = 38
+        versionName = "0.38"
+        manifestPlaceholders["soulAppLabel"] = if (calculatorPreview) "Soul Keyboard 0.38" else "@string/app_name"
         externalNativeBuild {
             cmake { arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON" }
         }
@@ -27,9 +28,9 @@ android {
     }
 
     buildTypes {
-        if (sideBySide) {
+        if (sideBySide || calculatorPreview) {
             getByName("debug") {
-                applicationIdSuffix = ".backup"
+                applicationIdSuffix = if (calculatorPreview) ".calculator" else ".backup"
             }
         }
         release {

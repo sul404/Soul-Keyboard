@@ -3,6 +3,7 @@ package com.example.myapplication.ime
 import android.content.Intent
 import android.content.ClipboardManager
 import com.example.myapplication.clipboard.*
+import com.example.myapplication.calculator.InlineCalculator
 import android.content.res.Configuration
 import android.icu.text.BreakIterator
 import android.inputmethodservice.InputMethodService
@@ -96,11 +97,14 @@ class SoulInputMethodService : InputMethodService() {
     private val worker = Executors.newSingleThreadExecutor()
     private var query: Future<*>? = null
     private var generation = 0L
+    private var calculationGeneration = 0L
+    private var calculationQuery: Future<*>? = null
+    private val updateCalculation = Runnable { queryCalculation() }
     private var dictionaryReady = false
     private var dictionaryProblem: String? = null
     private val refreshOptions = Runnable { if (viewActive) scheduleLayoutChange() }
     private val dictionaryListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key in listOf("sentenceTranslation", "dictionary_revision", "zoneFeedback", "hideLetterControls", "suggestions", "zones", "spaceSwipes", "splitZones", "columns", "showZones", "animateGradient", "zoneColor", "portraitHeightPercent", "landscapeHeightPercent", "portraitWidth", "bottomGapQuarters", "suggestionSize", "suggestionHeight", "keyOpacity", "highlightOpacity", "feedbackMillis", "soundVolume", "vibrationStrength") || key?.startsWith("color_") == true) {
+        if (key in listOf("sentenceTranslation", "dictionary_revision", "zoneFeedback", "hideLetterControls", "suggestions", "zones", "spaceSwipes", "splitZones", "columns", "showZones", "animateGradient", "zoneColor", "portraitHeightPercent", "landscapeHeightPercent", "portraitWidth", "bottomGapQuarters", "suggestionSize", "suggestionHeight", "keyOpacity", "highlightOpacity", "highlightStyle", "feedbackMillis", "soundVolume", "vibrationStrength") || key?.startsWith("color_") == true) {
             main.removeCallbacks(refreshOptions); main.post(refreshOptions)
         }
     }
@@ -145,6 +149,7 @@ class SoulInputMethodService : InputMethodService() {
     }
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        clearCalculation()
         panel?.clearSwipe()
         candidates?.showRecent(null)
         closeTranslation()
@@ -169,6 +174,7 @@ class SoulInputMethodService : InputMethodService() {
         language = preferences.language()
         refreshKeyboard()
         scheduleSuggestions()
+        scheduleCalculation()
     }
     private fun refreshKeyboard() {
         emojiRequest++
@@ -233,7 +239,7 @@ class SoulInputMethodService : InputMethodService() {
                 main.post {
                     if (viewActive && page == "emoji" && request == emojiRequest && panel === body && body != null) {
                         swipePanel.removeAllViews()
-                        swipePanel.addView(EmojiBrowserView(this, catalog, emojis, theme, ::handleAction, SuggestionPrivacy.forEmojiHistory(currentInputEditorInfo?.inputType ?: 0, currentInputEditorInfo?.imeOptions ?: 0), options.feedbackMillis, options.keyOpacity, language, options.highlightOpacity))
+                        swipePanel.addView(EmojiBrowserView(this, catalog, emojis, theme, ::handleAction, SuggestionPrivacy.forEmojiHistory(currentInputEditorInfo?.inputType ?: 0, currentInputEditorInfo?.imeOptions ?: 0), options.feedbackMillis, options.keyOpacity, language, options.highlightOpacity, options.highlightStyle))
                     }
                 }
             }
@@ -255,6 +261,7 @@ class SoulInputMethodService : InputMethodService() {
             if (keyboard === view && viewActive) {
                 refreshKeyboard()
                 scheduleSuggestions()
+                scheduleCalculation()
             }
         }
     }
@@ -283,6 +290,7 @@ class SoulInputMethodService : InputMethodService() {
     private fun handleAction(action: KeyAction) = handleAction(action, null)
 
     private fun handleAction(action: KeyAction, direction: SwipeDirection?) {
+        if (action.type != ActionType.NONE) scheduleCalculation()
         if (direction?.horizontal != false || action.type == ActionType.TEXT) updateRecent(action)
         if (action.type == ActionType.TEXT && action.text.isNotEmpty()) panel?.typed()
         feedback.play(action, options)
@@ -447,7 +455,74 @@ class SoulInputMethodService : InputMethodService() {
         selectionStart = newSelStart; selectionEnd = newSelEnd
         invalidateSuggestions()
         scheduleSuggestions()
+        scheduleCalculation()
     }
+
+    private fun canCalculate(): Boolean {
+        val info = currentInputEditorInfo ?: return false
+        val kind = info.inputType and InputType.TYPE_MASK_CLASS
+        return inputActive && viewActive && (page == "letters" || page == "numbers") && translationPanel == null &&
+            (kind == InputType.TYPE_CLASS_TEXT || kind == InputType.TYPE_CLASS_NUMBER) &&
+            SuggestionPrivacy.forClipboard(info.inputType, info.imeOptions)
+    }
+
+    private fun clearCalculation() {
+        calculationGeneration++
+        main.removeCallbacks(updateCalculation)
+        calculationQuery?.cancel(false)
+        calculationQuery = null
+        candidates?.showCalculation(null)
+    }
+
+    private fun scheduleCalculation() {
+        clearCalculation()
+        if (canCalculate() && selectionStart >= 0 && selectionStart == selectionEnd) main.postDelayed(updateCalculation, 1000)
+    }
+
+    private fun queryCalculation() {
+        if (!canCalculate() || selectionStart < 0 || selectionStart != selectionEnd) return
+        val connection = currentInputConnection ?: return
+        val request = calculationGeneration
+        val cursor = selectionStart
+        calculationQuery = worker.submit {
+            val payload = runCatching {
+                val before = connection.getTextBeforeCursor(InlineCalculator.CONTEXT_LIMIT, 0)?.toString() ?: return@runCatching null
+                val after = connection.getTextAfterCursor(InlineCalculator.CONTEXT_LIMIT, 0)?.toString() ?: return@runCatching null
+                val formula = InlineCalculator.atCursor(before, after) ?: return@runCatching null
+                val result = InlineCalculator.evaluate(formula.text) ?: return@runCatching null
+                formula to result
+            }.getOrNull()
+            if (payload != null) main.post {
+                if (request == calculationGeneration && cursor == selectionStart && cursor == selectionEnd && canCalculate()) {
+                    candidates?.showCalculation(payload.second.display) {
+                        insertCalculation(request, cursor, payload.first, payload.second)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun insertCalculation(request: Long, cursor: Int, formula: InlineCalculator.Formula, result: InlineCalculator.Result) {
+        if (request != calculationGeneration || cursor != selectionStart || cursor != selectionEnd || !canCalculate()) return
+        val connection = currentInputConnection ?: return
+        val before = connection.getTextBeforeCursor(InlineCalculator.CONTEXT_LIMIT, 0)?.toString() ?: return
+        val after = connection.getTextAfterCursor(InlineCalculator.CONTEXT_LIMIT, 0)?.toString() ?: return
+        if (InlineCalculator.atCursor(before, after) != formula) { scheduleCalculation(); return }
+        clearCalculation()
+        invalidateSuggestions()
+        editing {
+            val end = cursor + formula.right.length
+            connection.beginBatchEdit()
+            try {
+                if ((end == cursor || connection.setSelection(end, end)) && connection.commitText(result.insertion, 1)) {
+                    candidates?.showRecent(result.display)
+                    panel?.typed()
+                }
+            } finally { connection.endBatchEdit() }
+        }
+        scheduleSuggestions()
+    }
+
     private fun querySuggestions() {
         if (!inputActive || !viewActive || page != "letters") return
         if (!canSuggest() || !dictionaryReady) return
@@ -514,9 +589,11 @@ class SoulInputMethodService : InputMethodService() {
         } finally { connection.endBatchEdit() }
         }
         scheduleSuggestions()
+        scheduleCalculation()
     }
     override fun onFinishInputView(finishingInput: Boolean) {
         viewActive = false
+        clearCalculation()
         panel?.clearSwipe()
         candidates?.showRecent(null)
         closeTranslation()
@@ -527,6 +604,7 @@ class SoulInputMethodService : InputMethodService() {
     override fun onFinishInput() {
         edits.clear()
         inputActive = false
+        clearCalculation()
         keyboard?.cancelTouches()
         invalidateSuggestions()
         super.onFinishInput()
@@ -536,6 +614,7 @@ class SoulInputMethodService : InputMethodService() {
         inputActive = false; viewActive = false
         preferences.prefs.unregisterOnSharedPreferenceChangeListener(dictionaryListener)
         clipboard.removePrimaryClipChangedListener(clipboardListener)
+        clearCalculation()
         main.removeCallbacksAndMessages(null)
         query?.cancel(true); worker.shutdownNow(); emojiWorker.shutdownNow()
         feedback.release()

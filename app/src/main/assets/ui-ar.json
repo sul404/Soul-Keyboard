@@ -343,5 +343,17 @@
   "Previous language": "اللياوت السابق",
   "Space bar swipes": "سحب زر المسافة",
   "Switch to the next enabled layout.": "انتقل إلى التخطيط المفعّل التالي.",
-  "Switch to the previous enabled layout.": "انتقل إلى التخطيط المفعّل السابق."
+  "Switch to the previous enabled layout.": "انتقل إلى التخطيط المفعّل السابق.",
+  "Inkwell": "حبري",
+  "Deep Turquoise": "تركوازي غامق",
+  "Black & Gold": "أسود وذهبي",
+  "White & Gold": "أبيض وذهبي",
+  "Slate Gray": "رصاصي وسط",
+  "Ink to Teal": "حبري وتركوازي",
+  "Burgundy to Ink": "عنابي وحبري",
+  "Key highlight style": "شكل إضاءة الأزرار",
+  "Fill key": "إضاءة داخل الزر",
+  "Outline key": "إضاءة حواف الزر",
+  "Show classic themes": "عرض الثيمات القديمة",
+  "Hide classic themes": "إخفاء الثيمات القديمة"
 }

@@ -4,12 +4,29 @@ import android.graphics.*
 import androidx.core.graphics.ColorUtils
 import com.example.myapplication.settings.KeyboardOptions
 
+enum class KeyHighlightStyle { FILL, BORDER }
+
 object PressFade {
     fun surface(base: Int, pressed: Int, fade: Int, strength: Float, keyOpacity: Int, highlightOpacity: Int): Int {
         val resting = ColorUtils.setAlphaComponent(base, Color.alpha(base) * keyOpacity / 100)
+        return ColorUtils.compositeColors(highlight(pressed, fade, strength, highlightOpacity), resting)
+    }
+
+    fun highlight(pressed: Int, fade: Int, strength: Float, opacity: Int): Int {
         val glow = if (strength > .6f) color(fade, pressed, (strength - .6f) / .4f) else fade
-        return ColorUtils.compositeColors(ColorUtils.setAlphaComponent(glow,
-            (255 * strength * highlightOpacity / 100).toInt().coerceIn(0, 255)), resting)
+        return ColorUtils.setAlphaComponent(glow, (255 * strength * opacity / 100).toInt().coerceIn(0, 255))
+    }
+
+    fun drawBorder(canvas: Canvas, paint: Paint, rect: RectF, radius: Float, density: Float, color: Int) {
+        val stroke = 1.6f * density
+        if (Color.alpha(color) == 0 || rect.width() <= stroke || rect.height() <= stroke) return
+        val inset = stroke / 2
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = stroke
+        paint.color = color
+        val corner = (radius - inset).coerceAtLeast(0f)
+        canvas.drawRoundRect(rect.left + inset, rect.top + inset, rect.right - inset, rect.bottom - inset, corner, corner, paint)
+        paint.style = Paint.Style.FILL
     }
     fun level(now: Long, started: Long, duration: Int): Float {
         if (started < 0 || duration <= 0) return 0f
@@ -83,7 +100,8 @@ internal class KeyboardBackdrop {
                 return PressFade.color(background, Color.HSVToColor(hsv), .72f)
             }
             basePaint.shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(),
-                tint(.025f), tint(-.07f), Shader.TileMode.CLAMP)
+                PressFade.color(background, tint(.025f), .92f),
+                PressFade.color(background, tint(-.07f), .32f), Shader.TileMode.CLAMP)
             val light = tint(.145f)
             val transparent = ColorUtils.setAlphaComponent(light, 0)
             val radius = maxOf(width * .68f, height * .9f)

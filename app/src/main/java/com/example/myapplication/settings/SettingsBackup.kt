@@ -197,6 +197,6 @@ internal object SettingsBackup {
     )
     private val keyboardStrings = setOf(
         "appThemeChoice", "customThemes", "landscapeOneHand", "language", "portraitOneHand", "profiles",
-        "selectedLayout", "selectedThemeTile", "spaceSwipes", "themeName", "translateSource", "translateTarget", "zones",
+        "selectedLayout", "selectedThemeTile", "spaceSwipes", "highlightStyle", "themeName", "translateSource", "translateTarget", "zones",
     )
 }

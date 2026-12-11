@@ -10,7 +10,7 @@ import com.example.myapplication.keyboard.*
 
 /** GridView recycles emoji cells; thousands of sequences never become thousands of views. */
 class EmojiBrowserView(context: Context, catalog: EmojiCatalog, private val repository: EmojiRepository,
-    theme: KeyboardTheme, private val action: (KeyAction) -> Unit, private val rememberRecent: Boolean = true, private val feedbackMillis: Int = com.example.myapplication.settings.DEFAULT_KEY_FEEDBACK_MILLIS, private val keyOpacity: Int = 100, private val language: String = "en", private val highlightOpacity: Int = 100) : LinearLayout(context) {
+    theme: KeyboardTheme, private val action: (KeyAction) -> Unit, private val rememberRecent: Boolean = true, private val feedbackMillis: Int = com.example.myapplication.settings.DEFAULT_KEY_FEEDBACK_MILLIS, private val keyOpacity: Int = 100, private val language: String = "en", private val highlightOpacity: Int = 100, private val highlightStyle: KeyHighlightStyle = KeyHighlightStyle.FILL) : LinearLayout(context) {
     internal data class BottomSwipe(val x: Float, val y: Float, val space: Boolean, val up: KeyAction, val down: KeyAction)
     private val bottom = LinearLayout(context)
     private var spaceKey: View? = null
@@ -52,7 +52,7 @@ class EmojiBrowserView(context: Context, catalog: EmojiCatalog, private val repo
                 setTextColor(theme.text)
             }
             val entry = entries[position]
-            label.style(theme, android.graphics.Color.TRANSPARENT, feedbackMillis, 100, highlightOpacity)
+            label.style(theme, android.graphics.Color.TRANSPARENT, feedbackMillis, 100, highlightOpacity, highlightStyle)
             label.text = entry.text; label.contentDescription = entry.name
             return label
         }
@@ -103,7 +103,7 @@ class EmojiBrowserView(context: Context, catalog: EmojiCatalog, private val repo
             "Space" to KeyAction.text(" "), "⌫" to KeyAction(ActionType.BACKSPACE), "←" to KeyAction(ActionType.ENTER)).forEach { (title, command) ->
             bottom.addView(FeedbackTextView(context).apply {
                 text = title; gravity = Gravity.CENTER; textSize = 17f; setTextColor(theme.text)
-                style(theme, theme.key, feedbackMillis, keyOpacity, highlightOpacity); contentDescription = title
+                style(theme, theme.key, feedbackMillis, keyOpacity, highlightOpacity, highlightStyle); contentDescription = title
                 setIcons(KeyboardIcons.resource(command.type))
                 setOnClickListener { flash(); action(command) }
                 if (command.type == ActionType.ENTER) {

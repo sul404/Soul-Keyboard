@@ -200,6 +200,14 @@ fun SettingSlider(title: String, value: Int, range: IntRange, unit: String = "",
 @Composable
 private fun AppearanceSettings(options: KeyboardOptions, save: (KeyboardOptions) -> Unit) {
     SettingSlider("Key highlight duration", options.feedbackMillis, 0..3000, " ms") { save(options.copy(feedbackMillis = it / 50 * 50)) }
+    UiText("Key highlight style", style = MaterialTheme.typography.titleSmall)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        KeyHighlightStyle.entries.forEach { style ->
+            FilterChip(selected = options.highlightStyle == style,
+                onClick = { save(options.copy(highlightStyle = style)) },
+                label = { UiText(if (style == KeyHighlightStyle.FILL) "Fill key" else "Outline key") })
+        }
+    }
     ThemeSettings(options, save)
     Row(verticalAlignment = Alignment.CenterVertically) {
         UiText("Show background gradient", Modifier.weight(1f))

@@ -219,11 +219,11 @@ object DefaultKeyboardLayouts {
             x = 0f, y = 3f, width = 2f)
         keys += KeySpec(label = "ABC", tap = KeyAction(ActionType.LETTERS), up = KeyAction(ActionType.SETTINGS),
             down = KeyAction(ActionType.UNDO), x = 0f, y = 4f)
-        listOf("/" to "\\", "*" to "|", "+" to "≈", "×" to "·", "÷" to "⁄", "€" to "¢", "°" to "′").forEachIndexed { index, (tap, up) ->
+        listOf("/" to "\\", "*" to "|", "+" to "≈", "×" to "x", "÷" to "y", "€" to "¢", "°" to "′").forEachIndexed { index, (tap, up) ->
             keys += KeySpec(label = tap, tap = KeyAction.text(tap), up = KeyAction.text(up), x = index + 1f, y = 4f)
         }
         val used = keys.flatMap { listOf(it.tap.text, it.up.text) }.toSet()
-        val extra = listOf("↑", "↓", "←", "→", "↔", "↕", "¢", "₹", "₩", "₽", "₿", "§", "¶", "•", "‰", "‱", "¡", "¿", "†", "‡", "©", "®", "™", "¬", "∑", "∏", "∫", "∂", "∆", "∈", "∉", "∩", "∪").filterNot { it in used }.iterator()
+        val extra = listOf("⁄", "·", "↑", "↓", "←", "→", "↔", "↕", "¢", "₹", "₩", "₽", "₿", "§", "¶", "•", "‰", "‱", "¡", "¿", "†", "‡", "©", "®", "™", "¬", "∑", "∏", "∫", "∂", "∆", "∈", "∉", "∩", "∪").filterNot { it in used }.iterator()
         val expanded = keys.map { if (it.tap.type == ActionType.TEXT && it.down.type == ActionType.NONE && extra.hasNext()) it.copy(down = KeyAction.text(extra.next())) else it }
         return KeyboardLayout(8f, 5f, expanded)
     }
