@@ -19,7 +19,7 @@ class FeedbackTextView(context: Context) : TextView(context) {
     }
     private var colors = KeyboardTheme()
     private var base = colors.background
-    private var duration = 1500
+    private var duration = com.example.myapplication.settings.DEFAULT_KEY_FEEDBACK_MILLIS
     private var glowStart = -1L
     private var opacity = 100
     private var highlightOpacity = 100

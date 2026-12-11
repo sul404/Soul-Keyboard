@@ -41,6 +41,25 @@ class KeyboardViewRegressionTest {
         view.dispatchTouchEvent(event)
         event.recycle()
     }
+    @Test fun swipeFeedbackFollowsFingerPathAndReportsExecutedAction() {
+        val view = createView()
+        val deleteWord = KeyAction(ActionType.DELETE_WORD)
+        val options = KeyboardOptions()
+        val zones = options.zones.toMutableList().apply { this[2] = ZoneActions(right = deleteWord) }
+        view.renderLayout(DefaultKeyboardLayouts.get("en"), options.copy(zones = zones))
+        val seen = mutableListOf<Pair<SwipeCue, KeyAction>>()
+        view.onSwipe = { cue, action -> seen += cue to action }
+        for (x in listOf(220f, 410f)) {
+            send(view, MotionEvent.ACTION_DOWN, Triple(0, x, 201f))
+            send(view, MotionEvent.ACTION_MOVE, Triple(0, x + 50, 206f))
+            send(view, MotionEvent.ACTION_UP, Triple(0, x + 100, 211f))
+        }
+        assertEquals(listOf(
+            SwipeCue(270f, 206f, SwipeDirection.RIGHT) to deleteWord,
+            SwipeCue(460f, 206f, SwipeDirection.RIGHT) to deleteWord,
+        ), seen)
+    }
+
     @Test fun physicalMultiPointerEventsProduceBothLetters() {
         val view = createView()
         val output = mutableListOf<String>()

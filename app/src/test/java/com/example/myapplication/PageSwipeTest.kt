@@ -82,7 +82,11 @@ class PageSwipeTest {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val actions = mutableListOf<KeyAction>()
         val options = KeyboardOptions(zones = listOf(zones[2], zones[1], zones[2], zones[3]))
-        val panel = EmojiSwipePanel(activity, options, actions::add)
+        val cues = mutableListOf<SwipeCue>()
+        val panel = EmojiSwipePanel(activity, options) { cue, action ->
+            cues += cue
+            actions += action
+        }
         val catalog = EmojiCatalog("1", List(400) { EmojiEntry("😀", "Smile", "Group ${it % 20}") })
         val browser = EmojiBrowserView(activity, catalog, EmojiRepository.get(activity), KeyboardTheme(), actions::add)
         panel.addView(browser)
@@ -99,5 +103,6 @@ class PageSwipeTest {
         gesture(panel, 20f, 8f, 160f)
         gesture(panel, 200f, 220f, 160f)
         assertEquals(listOf(KeyAction(ActionType.EMOJI)), actions)
+        assertEquals(listOf(SwipeCue(280f, 220f, SwipeDirection.RIGHT)), cues)
     }
 }

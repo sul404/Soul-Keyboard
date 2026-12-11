@@ -139,7 +139,12 @@ private fun SoulSettingsContent(onEnableKeyboard: () -> Unit, onChooseKeyboard: 
                     key(tab) {
                         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             when (tab) {
-                                0 -> SetupPage(onEnableKeyboard, onChooseKeyboard, store, options, save)
+                                0 -> SetupPage(onEnableKeyboard, onChooseKeyboard) {
+                                    options = store.load()
+                                    appThemeChoice = store.prefs.getString("appThemeChoice", "system") ?: "system"
+                                    previewId = store.activeLayout(store.language())
+                                    revision++
+                                }
                                 1 -> LayoutEditor(store) { previewId = it }
                                 2 -> CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { GestureSettings(options, save) }
                                 3 -> {
@@ -175,11 +180,12 @@ private fun SoulSettingsContent(onEnableKeyboard: () -> Unit, onChooseKeyboard: 
 }
 
 @Composable
-private fun SetupPage(enable: () -> Unit, choose: () -> Unit, store: KeyboardPreferences, options: KeyboardOptions, save: (KeyboardOptions) -> Unit) {
+private fun SetupPage(enable: () -> Unit, choose: () -> Unit, onRestored: () -> Unit) {
     var text by remember { mutableStateOf("") }
     Button(enable, Modifier.fillMaxWidth()) { UiText("Enable keyboard") }
     OutlinedButton(choose, Modifier.fillMaxWidth()) { UiText("Choose keyboard", color = MaterialTheme.colorScheme.onSurface, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) }
     OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { UiText("Try typing here") }, minLines = 3)
+    BackupSettings(onRestored)
     GestureTutorials()
 }
 
@@ -196,8 +202,12 @@ private fun AppearanceSettings(options: KeyboardOptions, save: (KeyboardOptions)
     SettingSlider("Key highlight duration", options.feedbackMillis, 0..3000, " ms") { save(options.copy(feedbackMillis = it / 50 * 50)) }
     ThemeSettings(options, save)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        UiText("Show zone colors", Modifier.weight(1f))
+        UiText("Show background gradient", Modifier.weight(1f))
         Switch(options.showZones, { save(options.copy(showZones = it)) })
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        UiText("Animate gradient while typing", Modifier.weight(1f))
+        Switch(options.animateGradient, { save(options.copy(animateGradient = it)) }, enabled = options.showZones)
     }
     SettingSlider("Sound volume (0 = off)", options.soundVolume, 0..100, "%") { save(options.copy(soundVolume = it)) }
     SettingSlider("Vibration strength (0 = off)", options.vibrationStrength, 0..100, "%") { save(options.copy(vibrationStrength = it)) }
@@ -320,7 +330,7 @@ private fun GestureSettings(options: KeyboardOptions, save: (KeyboardOptions) ->
         }, confirmButton = { CompactButton({ editing = null }) { UiText("Cancel") } })
     }
     SettingSlider("Swipe distance", options.swipeDistance, 12..60, " dp") { save(options.copy(swipeDistance = it)) }
-    OutlinedButton({ editing = null; save(options.copy(columns = 2, splitZones = true, showZones = true, zones = defaultZones(2, true))) }) {
+    OutlinedButton({ editing = null; save(options.copy(columns = 2, splitZones = true, zones = defaultZones(2, true))) }) {
         UiText("Reset gestures")
     }
 }

@@ -10,7 +10,7 @@ import com.example.myapplication.keyboard.*
 
 /** GridView recycles emoji cells; thousands of sequences never become thousands of views. */
 class EmojiBrowserView(context: Context, catalog: EmojiCatalog, private val repository: EmojiRepository,
-    theme: KeyboardTheme, private val action: (KeyAction) -> Unit, private val rememberRecent: Boolean = true, private val feedbackMillis: Int = 500, private val keyOpacity: Int = 100, private val language: String = "en", private val highlightOpacity: Int = 100) : LinearLayout(context) {
+    theme: KeyboardTheme, private val action: (KeyAction) -> Unit, private val rememberRecent: Boolean = true, private val feedbackMillis: Int = com.example.myapplication.settings.DEFAULT_KEY_FEEDBACK_MILLIS, private val keyOpacity: Int = 100, private val language: String = "en", private val highlightOpacity: Int = 100) : LinearLayout(context) {
     private var selectedPage = repository.page().takeIf { it in catalog.groups || it in listOf("All emoji", "Recent emoji") } ?: "All emoji"
     private fun pageEntries(catalog: EmojiCatalog, page: String) = when (page) {
         "All emoji" -> catalog.entries

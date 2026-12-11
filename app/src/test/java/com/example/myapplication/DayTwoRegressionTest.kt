@@ -110,14 +110,12 @@ class DayTwoRegressionTest {
         } finally { service.onDestroy(); emoji.delete() }
     }
 
-    @Test fun zoneShadesAndAppearancePreferencesPersist() {
-        val options = store.load().copy(keyOpacity = 35, showZones = true, zoneColor = 0xFF336699.toInt(), feedbackMillis = 700, columns = 4, splitZones = true, zones = defaultZones(4, true))
+    @Test fun gradientAndAppearancePreferencesPersist() {
+        val options = store.load().copy(keyOpacity = 35, showZones = true, animateGradient = true, zoneColor = 0xFF336699.toInt(), feedbackMillis = 700, columns = 4, splitZones = true, zones = defaultZones(4, true))
         store.save(options)
         assertEquals(options.keyOpacity, store.load().keyOpacity)
         assertTrue(store.load().showZones); assertEquals(options.zoneColor, store.load().zoneColor)
-        val shades = ZoneBackdrop.colors(options.zoneColor, 8)
-        assertEquals(8, shades.distinct().size)
-        assertTrue(shades.map { android.graphics.Color.red(it) }.zipWithNext().all { (a, b) -> b >= a })
+        assertTrue(store.load().animateGradient)
     }
     @Test fun multiLanguageExportImportKeepsLanguageKeysAndSwipeActions() {
         val source = listOf(store.shareLayout("ar"), store.shareLayout("tr"), store.shareLayout("numbers"))

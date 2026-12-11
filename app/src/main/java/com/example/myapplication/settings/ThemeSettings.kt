@@ -167,9 +167,9 @@ fun ThemeSettings(options: KeyboardOptions, save: (KeyboardOptions) -> Unit) {
             ColorSetting("Pressed keys", colors.pressed) { draft = draft.copy(colors = colors.copy(pressed = it)) }
             ColorSetting("Fade-out color", colors.fadeColor) { draft = draft.copy(colors = colors.copy(fadeColor = it)) }
             ColorSetting("Pressed letters", colors.invertedText) { draft = draft.copy(colors = colors.copy(invertedText = it)) }
-            ColorSetting("Zone base color", draft.zoneColor) { draft = draft.copy(zoneColor = it) }
+            ColorSetting("Gradient base color", draft.zoneColor) { draft = draft.copy(zoneColor = it) }
             Row {
-                UiText("Zone swipe arrow", Modifier.weight(1f))
+                UiText("Swipe arrows and action labels", Modifier.weight(1f))
                 Switch(draft.zoneFeedback, { draft = draft.copy(zoneFeedback = it) })
             }
             SettingSlider("Press highlight opacity", draft.highlightOpacity, 0..100, "%") { draft = draft.copy(highlightOpacity = it) }

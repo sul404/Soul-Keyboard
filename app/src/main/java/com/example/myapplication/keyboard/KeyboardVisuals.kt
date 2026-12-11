@@ -3,7 +3,9 @@ package com.example.myapplication.keyboard
 import android.graphics.*
 import androidx.core.graphics.ColorUtils
 import com.example.myapplication.settings.KeyboardOptions
-import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.sin
+import kotlin.math.cos
 
 object PressFade {
     fun surface(base: Int, pressed: Int, fade: Int, strength: Float, keyOpacity: Int, highlightOpacity: Int): Int {
@@ -32,47 +34,76 @@ object KeyboardGeometry {
     fun total(height: Int, quarters: Int, suggestions: Int) = height + bottomGap(height, quarters) + suggestions
 }
 
-/** Cached low-resolution gradient, filtered when scaled; never sharp zone separators. */
-class ZoneBackdrop {
-    private var options: KeyboardOptions? = null
-    private var bitmap: Bitmap? = null
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    fun configure(value: KeyboardOptions) {
-        val previous = options
-        options = value
-        if (previous?.showZones == value.showZones && previous.columns == value.columns && previous.splitZones == value.splitZones &&
-            previous.zoneColor == value.zoneColor && previous.colors.background == value.colors.background) return
-        bitmap?.recycle(); bitmap = null
-        if (!value.showZones) return
-        val columns = value.columns; val rows = if (value.splitZones) 2 else 1
-        val shades = colors(value.zoneColor, columns * rows)
-        fun coordinate(t: Float, count: Int): Pair<Int, Float> {
-            val position = (t * count - .5f).coerceIn(0f, count - 1f)
-            val index = floor(position).toInt()
-            val f = position - index
-            return index to f * f * (3 - 2 * f)
-        }
-        bitmap = Bitmap.createBitmap(128, 64, Bitmap.Config.ARGB_8888).apply {
-            for (y in 0 until height) for (x in 0 until width) {
-                val (col, tx) = coordinate(x.toFloat() / (width - 1), columns)
-                val (row, ty) = coordinate((y.toFloat() / (height - 1)).let { if (it < Gestures.TOP_FRACTION) it * .5f / Gestures.TOP_FRACTION else .5f + (it - Gestures.TOP_FRACTION) * .5f / (1f - Gestures.TOP_FRACTION) }, rows)
-                val right = (col + 1).coerceAtMost(columns - 1); val lower = (row + 1).coerceAtMost(rows - 1)
-                val topColor = PressFade.color(shades[row * columns + col], shades[row * columns + right], tx)
-                val bottomColor = PressFade.color(shades[lower * columns + col], shades[lower * columns + right], tx)
-                setPixel(x, y, PressFade.color(value.colors.background, PressFade.color(topColor, bottomColor, ty), .72f))
-            }
-        }
+/** A single theme-colored gradient. Gestures do not affect its geometry or palette. */
+internal class KeyboardBackdrop {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+    private val matrix = Matrix()
+    private var shader: LinearGradient? = null
+    private var palette: Pair<Int, Int>? = null
+    private var animated = false
+    private var pulse = 0
+    private var started = 0L
+    private var from = Pose()
+    private var to = Pose()
+
+    private data class Pose(val x: Float = .43f, val y: Float = .5f, val angle: Float = 24f) {
+        fun toward(other: Pose, amount: Float) = Pose(
+            x + (other.x - x) * amount,
+            y + (other.y - y) * amount,
+            angle + (other.angle - angle) * amount,
+        )
     }
-    fun draw(canvas: Canvas, width: Int, height: Int) {
-        bitmap?.let { canvas.drawBitmap(it, null, Rect(0, 0, width, height), paint) }
-    }
-    companion object {
-        fun colors(color: Int, count: Int): List<Int> {
-            val hsv = FloatArray(3); Color.colorToHSV(color, hsv)
-            return List(count) { index ->
-                val fraction = if (count == 1) .5f else index.toFloat() / (count - 1)
-                Color.HSVToColor(floatArrayOf(hsv[0], hsv[1], (hsv[2] + (fraction - .5f) * .16f).coerceIn(0f, 1f)))
-            }
+
+    fun configure(options: KeyboardOptions) {
+        val newPalette = if (options.showZones) options.colors.background to options.zoneColor else null
+        val animate = options.animateGradient && newPalette != null &&
+            (android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled())
+        if (animated != animate || palette != newPalette) {
+            started = 0L
+            pulse = 0
+            to = Pose()
         }
+        animated = animate
+        if (palette == newPalette) return
+        palette = newPalette
+        shader = newPalette?.let { (background, base) ->
+            val hsv = FloatArray(3)
+            Color.colorToHSV(base, hsv)
+            val value = hsv[2]
+            fun tint(delta: Float): Int {
+                hsv[2] = (value + delta).coerceIn(0f, 1f)
+                return PressFade.color(background, Color.HSVToColor(hsv), .76f)
+            }
+            LinearGradient(-1f, 0f, 1f, 0f, intArrayOf(tint(-.10f), tint(.10f), tint(-.10f)), null, Shader.TileMode.CLAMP)
+        }
+        paint.shader = shader
+    }
+
+    fun typed(now: Long = android.os.SystemClock.uptimeMillis()): Boolean {
+        if (!animated) return false
+        from = pose(now)
+        pulse = (pulse + 1) % 8
+        val phase = pulse * (Math.PI.toFloat() / 4)
+        to = Pose(.5f - .30f * cos(phase), .5f + .24f * sin(phase), 24f + 15f * sin(phase))
+        started = now
+        return true
+    }
+
+    private fun pose(now: Long): Pose {
+        if (started == 0L || now - started >= 290) return to
+        val t = ((now - started) / 290f).coerceIn(0f, 1f)
+        return from.toward(to, t * t * (3 - 2 * t))
+    }
+
+    fun draw(canvas: Canvas, width: Int, height: Int, now: Long = android.os.SystemClock.uptimeMillis()): Boolean {
+        val gradient = shader ?: return false
+        if (width <= 0 || height <= 0) return false
+        val current = pose(now)
+        matrix.setScale(hypot(width.toFloat(), height.toFloat()) * .82f, 1f)
+        matrix.postRotate(current.angle)
+        matrix.postTranslate(width * current.x, height * current.y)
+        gradient.setLocalMatrix(matrix)
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        return started != 0L && now - started < 290
     }
 }

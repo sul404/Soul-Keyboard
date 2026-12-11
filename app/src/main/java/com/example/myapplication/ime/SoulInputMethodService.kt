@@ -59,7 +59,7 @@ class SoulInputMethodService : InputMethodService() {
     private var emojiRequest = 0L
     private var root: SafeKeyboardRoot? = null
     private var keyboard: SoulKeyboardView? = null
-    private var panel: LinearLayout? = null
+    private var panel: KeyboardPanel? = null
     private var candidates: CandidatesView? = null
     private val directTranslation = com.example.myapplication.translation.DirectTranslation { currentInputConnection }
     private var translationPanel: com.example.myapplication.translation.TranslationPanel? = null
@@ -99,7 +99,7 @@ class SoulInputMethodService : InputMethodService() {
     private var dictionaryProblem: String? = null
     private val refreshOptions = Runnable { if (viewActive) scheduleLayoutChange() }
     private val dictionaryListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key in listOf("sentenceTranslation", "dictionary_revision", "zoneFeedback", "hideLetterControls", "suggestions", "zones", "splitZones", "columns", "showZones", "zoneColor", "portraitHeightPercent", "landscapeHeightPercent", "portraitWidth", "bottomGapQuarters", "suggestionSize", "suggestionHeight", "keyOpacity", "highlightOpacity", "feedbackMillis", "soundVolume", "vibrationStrength") || key?.startsWith("color_") == true) {
+        if (key in listOf("sentenceTranslation", "dictionary_revision", "zoneFeedback", "hideLetterControls", "suggestions", "zones", "splitZones", "columns", "showZones", "animateGradient", "zoneColor", "portraitHeightPercent", "landscapeHeightPercent", "portraitWidth", "bottomGapQuarters", "suggestionSize", "suggestionHeight", "keyOpacity", "highlightOpacity", "feedbackMillis", "soundVolume", "vibrationStrength") || key?.startsWith("color_") == true) {
             main.removeCallbacks(refreshOptions); main.post(refreshOptions)
         }
     }
@@ -135,6 +135,7 @@ class SoulInputMethodService : InputMethodService() {
         keyboard = SoulKeyboardView(this).also { view ->
             view.sharedBackground = true
             view.onAction = ::handleAction
+            view.onSwipe = { cue, action -> showSwipe(view, cue, action) }
             body.addView(view)
         }
         outer.addView(body, FrameLayout.LayoutParams(-1, -2, Gravity.RIGHT))
@@ -143,6 +144,7 @@ class SoulInputMethodService : InputMethodService() {
     }
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        panel?.clearSwipe()
         closeTranslation()
         edits.clear()
         inputActive = true
@@ -192,7 +194,7 @@ class SoulInputMethodService : InputMethodService() {
         val layout = preferences.displayLayout(if (page == "letters") preferences.activeLayout(language) else if (page == "emoji") "numbers" else page)
         val theme = options.colors
         panel?.setPadding(0, 0, 0, KeyboardGeometry.bottomGap(dp(height), options.bottomGapQuarters))
-        (panel as? KeyboardPanel)?.style(options)
+        panel?.style(options)
         candidates?.apply {
             layoutParams = LinearLayout.LayoutParams(-1, dp(headerHeight))
             style(theme, options.suggestionSize)
@@ -218,7 +220,7 @@ class SoulInputMethodService : InputMethodService() {
                 text = "…"; gravity = Gravity.CENTER; setTextColor(theme.text)
                 setOnClickListener { page = "letters"; scheduleLayoutChange() }
             }
-            val swipePanel = EmojiSwipePanel(this, options, ::handleAction)
+            val swipePanel = EmojiSwipePanel(this, options, ::handleEmojiSwipe)
             swipePanel.addView(loading)
             emojiBrowser = swipePanel
             panel?.addView(swipePanel, LinearLayout.LayoutParams(-1, dp(height)))
@@ -264,7 +266,22 @@ class SoulInputMethodService : InputMethodService() {
             else -> "←"
         }
     }
+    private fun handleEmojiSwipe(cue: SwipeCue, action: KeyAction) {
+        emojiBrowser?.let { showSwipe(it, cue, action) }
+        handleAction(action)
+    }
+
+    private fun showSwipe(source: View, cue: SwipeCue, action: KeyAction) {
+        val displayedAction = when {
+            action.type == ActionType.NUMPAD && page == "numbers" -> ActionType.LETTERS
+            action.type == ActionType.EMOJI && page == "emoji" -> ActionType.LETTERS
+            else -> action.type
+        }
+        panel?.showSwipe(source, cue, displayedAction)
+    }
+
     private fun handleAction(action: KeyAction) {
+        if (action.type == ActionType.TEXT && action.text.isNotEmpty()) panel?.typed()
         feedback.play(action, options)
         if (action.type == ActionType.HIDE_KEYBOARD) { requestHideSelf(0); return }
         if (translationPanel?.consume(action, caps, Locale.forLanguageTag(language)) == true) {
@@ -443,7 +460,7 @@ class SoulInputMethodService : InputMethodService() {
             if (connection.deleteSurroundingText(snapshot.before.length, snapshot.after.length)) {
                 feedback.play(KeyAction.text(word), options)
                 val separator = if (after.length == snapshot.after.length) " " else ""
-                connection.commitText(word + separator, 1)
+                if (connection.commitText(word + separator, 1)) panel?.typed()
             }
         } finally { connection.endBatchEdit() }
         }
@@ -451,6 +468,7 @@ class SoulInputMethodService : InputMethodService() {
     }
     override fun onFinishInputView(finishingInput: Boolean) {
         viewActive = false
+        panel?.clearSwipe()
         closeTranslation()
         keyboard?.cancelTouches()
         invalidateSuggestions()

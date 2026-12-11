@@ -3,6 +3,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val sideBySide = providers.gradleProperty("soulSideBySide").isPresent
+
 android {
     ndkVersion = "27.0.12077973"
     namespace = "com.example.myapplication"
@@ -14,8 +16,9 @@ android {
         applicationId = "com.example.myapplication"
         minSdk = 24
         targetSdk = 36
-        versionCode = 34
-        versionName = "0.34"
+        versionCode = 36
+        versionName = "0.36"
+        manifestPlaceholders["soulAppLabel"] = if (sideBySide) "Soul Keyboard (Backup)" else "@string/app_name"
         externalNativeBuild {
             cmake { arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON" }
         }
@@ -24,6 +27,11 @@ android {
     }
 
     buildTypes {
+        if (sideBySide) {
+            getByName("debug") {
+                applicationIdSuffix = ".backup"
+            }
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(

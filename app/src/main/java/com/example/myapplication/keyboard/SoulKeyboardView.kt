@@ -14,6 +14,7 @@ import kotlin.math.roundToInt
 
 class SoulKeyboardView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : ViewGroup(context, attrs) {
     var onAction: (KeyAction) -> Unit = {}
+    var onSwipe: ((SwipeCue, KeyAction) -> Unit)? = null
     private var keyLayout = DefaultKeyboardLayouts.get("en")
     private var options = KeyboardOptions()
     private val touches = TouchTracker()
@@ -45,41 +46,31 @@ class SoulKeyboardView @JvmOverloads constructor(context: Context, attrs: Attrib
     }
 
     var sharedBackground = false
-    private val backdrop = ZoneBackdrop()
+    private val backdrop = KeyboardBackdrop()
+    private val swipeFeedback = SwipeFeedback(context)
     init { isSoundEffectsEnabled = false; isHapticFeedbackEnabled = false; layoutDirection = LAYOUT_DIRECTION_LTR; setWillNotDraw(false) }
-    private var glowingZone = -1
-    private var zoneStarted = 0L
-    private val zonePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (!sharedBackground) backdrop.draw(canvas, width, height)
+        if (!sharedBackground && backdrop.draw(canvas, width, height)) postInvalidateOnAnimation()
     }
-    private var zoneDirection = SwipeDirection.RIGHT
-    private val arrowPath = android.graphics.Path().apply {
-        moveTo(-18f, -7f); lineTo(2f, -7f); lineTo(2f, -15f)
-        quadTo(2f, -18f, 5f, -15f); lineTo(20f, -2f)
-        quadTo(22f, 0f, 20f, 2f); lineTo(5f, 15f)
-        quadTo(2f, 18f, 2f, 15f); lineTo(2f, 7f); lineTo(-18f, 7f)
-        quadTo(-21f, 7f, -21f, 4f); lineTo(-21f, -4f); quadTo(-21f, -7f, -18f, -7f); close()
-    }
+
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
-        if (glowingZone < 0 || !options.zoneFeedback) return
-        val level = PressFade.level(android.os.SystemClock.uptimeMillis(), zoneStarted, 450)
-        if (level <= 0) { glowingZone = -1; return }
-        val cols = options.columns
-        val cx = ((glowingZone % cols) + .5f) * width / cols
-        val upper = options.splitZones && glowingZone < cols
-        val cy = if (!options.splitZones) height * .5f else if (upper) height * Gestures.TOP_FRACTION / 2 else height * (1 + Gestures.TOP_FRACTION) / 2
-        zonePaint.shader = null; zonePaint.color = options.colors.text; zonePaint.alpha = (102 * level).toInt()
-        canvas.save(); canvas.translate(cx, cy)
-        val scale = resources.displayMetrics.density * minOf(1.2f, height / (160f * resources.displayMetrics.density))
-        canvas.scale(if (zoneDirection == SwipeDirection.LEFT) -scale else scale, scale)
-        canvas.drawPath(arrowPath, zonePaint); canvas.restore(); postInvalidateOnAnimation()
+        if (options.zoneFeedback && swipeFeedback.draw(canvas, width, height, options.colors)) postInvalidateOnAnimation()
     }
-    private fun flashZone(index: Int, direction: SwipeDirection) {
-        if (!options.zoneFeedback) return
-        glowingZone = index; zoneDirection = direction; zoneStarted = android.os.SystemClock.uptimeMillis(); invalidate()
+
+    private fun performAction(action: KeyAction, gesture: SwipeCue? = null) {
+        if (!sharedBackground && action.type == ActionType.TEXT && action.text.isNotEmpty() && backdrop.typed()) invalidate()
+        val listener = onSwipe
+        if (gesture != null && action.type != ActionType.NONE) {
+            if (listener != null) listener(gesture, action)
+            else if (options.zoneFeedback) {
+                swipeFeedback.show(gesture, action.type)
+                invalidate()
+            }
+        }
+        onAction(action)
     }
     private fun startSwipeRepeat(id: Int) {
         val action = touches.action(id) ?: return
@@ -89,8 +80,8 @@ class SoulKeyboardView @JvmOverloads constructor(context: Context, attrs: Attrib
             override fun run() {
                 if (touches.action(id) != action) { stopHold(id); return }
                 held += id
-                if (touches.horizontal(id)) flashZone(touches.zoneIndex(id), touches.direction(id)!!) else touches.key(id)?.let { flash(it.id) }
-                onAction(action); count++
+                if (!touches.horizontal(id)) touches.key(id)?.let { flash(it.id) }
+                performAction(action, touches.swipe(id)); count++
                 if (holds[id] === this) postDelayed(this, if (action.type == ActionType.DELETE_WORD) 120L else if (count > 8) 40L else 65L)
             }
         }
@@ -109,7 +100,7 @@ class SoulKeyboardView @JvmOverloads constructor(context: Context, attrs: Attrib
         removeAllViews()
         value.keys.forEach { key ->
             addView(SoulKeyView(context, key, theme, caps, enterLabel, locale, settings.keyOpacity, settings.highlightOpacity).apply {
-                setOnClickListener { flash(key.id); onAction(key.tap) }
+                setOnClickListener { flash(key.id); performAction(key.tap) }
                 if (key.tap.type == ActionType.SHIFT) setOnLongClickListener { onAction(KeyAction(ActionType.CAPS_LOCK)); true }
             })
         }
@@ -166,14 +157,13 @@ class SoulKeyboardView @JvmOverloads constructor(context: Context, attrs: Attrib
                 stopHold(id); held.remove(id)
                 touches.move(id, event.getX(index), event.getY(index), threshold)
                 val horizontal = touches.horizontal(id)
-                val zoneIndex = touches.zoneIndex(id)
-                val direction = touches.direction(id) ?: SwipeDirection.RIGHT
+                val gesture = touches.swipe(id)
                 val release = touches.up(id, event.getX(index), event.getY(index), threshold)
                 val action = if (suppress) null else release
-                if (action != null) { if (horizontal) flashZone(zoneIndex, direction) else if (key != null) flash(key.id) }
+                if (action != null && !horizontal && key != null) flash(key.id)
                 updatePressed()
                 // Release state before invoking the service, which may schedule a layout switch.
-                if (action != null) onAction(action)
+                if (action != null) performAction(action, gesture)
                 if (event.actionMasked == MotionEvent.ACTION_UP) {
                     parent?.requestDisallowInterceptTouchEvent(false)
                     performClick()
@@ -194,7 +184,7 @@ class SoulKeyboardView @JvmOverloads constructor(context: Context, attrs: Attrib
         for (i in 0 until childCount) getChildAt(i).isPressed = keyLayout.keys[i].id in active
     }
     override fun performClick(): Boolean { super.performClick(); return true }
-    fun cancelTouches() { glowingZone = -1; holds.values.forEach(::removeCallbacks); holds.clear(); held.clear(); touches.cancel(); updatePressed() }
+    fun cancelTouches() { swipeFeedback.clear(); holds.values.forEach(::removeCallbacks); holds.clear(); held.clear(); touches.cancel(); updatePressed() }
     override fun onDetachedFromWindow() { cancelTouches(); super.onDetachedFromWindow() }
     private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
 }
