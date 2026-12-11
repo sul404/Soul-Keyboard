@@ -6,7 +6,7 @@ enum class ActionType(val title: String) {
     NONE("None"), TEXT("Type text"), SHIFT("Shift"), SHIFT_ONCE("Shift next letter"), CAPS_LOCK("Caps lock"), BACKSPACE("Backspace"),
     DELETE_WORD("Delete word"), ENTER("Enter / Done / Send"), NUMPAD("Numbers"),
     UNDO("Undo"), REDO("Redo"), SELECT_ALL("Select all"), COPY("Copy"), PASTE("Paste"),
-    CLIPBOARD("Clipboard"), EMOJI("Emoji"), LANGUAGE("Next language"), LETTERS("Letters"),
+    CLIPBOARD("Clipboard"), EMOJI("Emoji"), LANGUAGE("Next language"), PREVIOUS_LANGUAGE("Previous language"), LETTERS("Letters"),
     ONE_HAND_LEFT("One hand: left"), ONE_HAND_RIGHT("One hand: right"), ONE_HAND_OFF("Full width"),
     SETTINGS("Settings"), SYSTEM_KEYBOARD("System keyboard picker"),
     CUT("Cut"), PASTE_PLAIN("Paste plain text"), SELECT_WORD("Select word"),
@@ -98,8 +98,7 @@ object DefaultKeyboardLayouts {
     private fun bottom(columns: Float, y: Float, language: String): List<KeySpec> {
         val spaceLabel = KeyboardLanguages.get(language).title
         val specs = listOf(
-            Triple("123", KeyAction(ActionType.NUMPAD), 1.5f),
-            Triple(language.uppercase(java.util.Locale.ROOT), KeyAction(ActionType.LANGUAGE), 1f),
+            Triple("123", KeyAction(ActionType.NUMPAD), 2.5f),
             Triple(spaceLabel, KeyAction.text(" "), columns - 5f),
             Triple("Clipboard", KeyAction(ActionType.CLIPBOARD), 1f),
             Triple("←", KeyAction(ActionType.ENTER), 1.5f))
@@ -107,7 +106,6 @@ object DefaultKeyboardLayouts {
         return specs.map { (label, action, width) ->
             KeySpec(label = label, tap = action, x = x, y = y, width = width,
                 up = when (action.type) {
-                    ActionType.LANGUAGE -> KeyAction(ActionType.EMOJI)
                     ActionType.ENTER -> KeyAction(ActionType.SELECT_ALL)
                     ActionType.CLIPBOARD -> KeyAction(ActionType.PASTE)
                     ActionType.NUMPAD -> KeyAction(ActionType.SETTINGS)
@@ -115,7 +113,7 @@ object DefaultKeyboardLayouts {
                 }, down = when (action.type) {
                     ActionType.CLIPBOARD -> KeyAction(ActionType.COPY)
                     ActionType.NUMPAD -> KeyAction(ActionType.UNDO)
-                    ActionType.LANGUAGE -> KeyAction(ActionType.SYSTEM_KEYBOARD)
+                    ActionType.ENTER -> KeyAction(ActionType.SYSTEM_KEYBOARD)
                     else -> if (action.text == ".") KeyAction(ActionType.COPY) else if (action.text == " ") KeyAction.text(if (language in listOf("ar", "fa", "ur")) "؟" else "?") else KeyAction()
                 }).also { x += width }
         }
@@ -199,11 +197,11 @@ object DefaultKeyboardLayouts {
     private fun numbers(): KeyboardLayout {
         val keys = mutableListOf<KeySpec>()
         val common = listOf(listOf("@", "#", "!", "?"), listOf("(", ")", "'", "\""),
-            listOf(",", "&", ":", ";"), listOf("/", "*", "_", "%"))
+            listOf(",", "&", ":", ";"), listOf("_", "%"))
         val secondary = listOf(listOf("$", "€", "£", "¥"), listOf("[", "]", "{", "}"),
-            listOf("<", ">", "«", "»"), listOf("\\", "|", "~", "`"))
+            listOf("<", ">", "«", "»"), listOf("~", "`"))
         common.forEachIndexed { row, values -> values.forEachIndexed { col, text ->
-            keys += KeySpec(label = text, tap = KeyAction.text(text), up = KeyAction.text(secondary[row][col]), x = col.toFloat(), y = row.toFloat())
+            keys += KeySpec(label = text, tap = KeyAction.text(text), up = KeyAction.text(secondary[row][col]), x = col.toFloat() + if (row == 3) 2f else 0f, y = row.toFloat())
         } }
         val numberHints = listOf(listOf("^", "°", "²"), listOf("÷", "×", "±"), listOf("³", "√", "π"))
         listOf("789", "456", "123").forEachIndexed { row, digits -> digits.forEachIndexed { col, digit ->
@@ -211,16 +209,22 @@ object DefaultKeyboardLayouts {
                 up = KeyAction.text(numberHints[row][col]), x = 4f + col, y = row.toFloat())
         } }
         keys += KeySpec(label = "⌫", tap = KeyAction(ActionType.BACKSPACE), up = KeyAction(ActionType.DELETE_WORD), down = KeyAction(ActionType.REDO), x = 7f, y = 0f)
-        keys += KeySpec(label = "+", tap = KeyAction.text("+"), up = KeyAction.text("≈"), x = 7f, y = 1f)
+        keys += KeySpec(label = "↵", tap = KeyAction(ActionType.ENTER), up = KeyAction(ActionType.SELECT_ALL),
+            down = KeyAction(ActionType.SYSTEM_KEYBOARD), x = 7f, y = 1f)
         keys += KeySpec(label = "−", tap = KeyAction.text("-"), up = KeyAction.text("–"), x = 7f, y = 2f)
         keys += KeySpec(label = "0", tap = KeyAction.text("0"), up = KeyAction.text("∞"), x = 4f, y = 3f, width = 2f)
         keys += KeySpec(label = ".", tap = KeyAction.text("."), up = KeyAction.text("…"), x = 6f, y = 3f)
         keys += KeySpec(label = "=", tap = KeyAction.text("="), up = KeyAction.text("≠"), x = 7f, y = 3f)
+        keys += KeySpec(label = "Space", tap = KeyAction.text(" "), up = KeyAction.text("."), down = KeyAction.text("?"),
+            x = 0f, y = 3f, width = 2f)
+        keys += KeySpec(label = "ABC", tap = KeyAction(ActionType.LETTERS), up = KeyAction(ActionType.SETTINGS),
+            down = KeyAction(ActionType.UNDO), x = 0f, y = 4f)
+        listOf("/" to "\\", "*" to "|", "+" to "≈", "×" to "·", "÷" to "⁄", "€" to "¢", "°" to "′").forEachIndexed { index, (tap, up) ->
+            keys += KeySpec(label = tap, tap = KeyAction.text(tap), up = KeyAction.text(up), x = index + 1f, y = 4f)
+        }
         val used = keys.flatMap { listOf(it.tap.text, it.up.text) }.toSet()
         val extra = listOf("↑", "↓", "←", "→", "↔", "↕", "¢", "₹", "₩", "₽", "₿", "§", "¶", "•", "‰", "‱", "¡", "¿", "†", "‡", "©", "®", "™", "¬", "∑", "∏", "∫", "∂", "∆", "∈", "∉", "∩", "∪").filterNot { it in used }.iterator()
-        val expanded = keys.map { if (it.tap.type == ActionType.TEXT && extra.hasNext()) it.copy(down = KeyAction.text(extra.next())) else it }
-        return KeyboardLayout(8f, 5f, expanded + bottom(8f, 4f, "en").map {
-            if (it.tap.type == ActionType.NUMPAD) it.copy(label = "ABC", tap = KeyAction(ActionType.LETTERS)) else it
-        })
+        val expanded = keys.map { if (it.tap.type == ActionType.TEXT && it.down.type == ActionType.NONE && extra.hasNext()) it.copy(down = KeyAction.text(extra.next())) else it }
+        return KeyboardLayout(8f, 5f, expanded)
     }
 }

@@ -4,26 +4,25 @@ import com.example.myapplication.settings.KeyboardOptions
 
 /** Each pointer owns its original key and gesture: overlapping fingers never cancel each other. */
 class TouchTracker {
-    private data class Touch(val x: Float, val y: Float, val key: KeySpec?, val zone: ZoneActions,
+    private data class Touch(val x: Float, val y: Float, val key: KeySpec?, val zone: ZoneActions, val keyX: Float?, val keyY: Float?,
         var direction: SwipeDirection? = null, var endX: Float = x, var endY: Float = y)
     private val touches = mutableMapOf<Int, Touch>()
     val activeKeyIds: Set<String> get() = touches.values.filter { it.direction in listOf(SwipeDirection.UP, SwipeDirection.DOWN) }.mapNotNull { it.key?.id }.toSet()
 
-    fun horizontal(id: Int) = touches[id]?.direction in listOf(SwipeDirection.LEFT, SwipeDirection.RIGHT)
+    fun horizontal(id: Int) = touches[id]?.direction?.horizontal == true
     fun key(id: Int) = touches[id]?.key
     fun swipe(id: Int): SwipeCue? {
         val touch = touches[id] ?: return null
         val direction = touch.direction ?: return null
-        return SwipeCue((touch.x + touch.endX) / 2, (touch.y + touch.endY) / 2, direction)
+        return if (direction.horizontal) SwipeCue((touch.x + touch.endX) / 2, (touch.y + touch.endY) / 2, direction)
+        else SwipeCue(touch.keyX ?: return null, touch.keyY ?: return null, direction)
     }
-    fun action(id: Int): KeyAction? {
-        val touch = touches[id] ?: return null
-        return when (touch.direction) {
-            SwipeDirection.LEFT, SwipeDirection.RIGHT -> touch.zone.single(touch.direction!!)
-            SwipeDirection.UP -> touch.key?.up
-            SwipeDirection.DOWN -> touch.key?.down
-            null -> touch.key?.tap
-        }
+    fun action(id: Int): KeyAction? = touches[id]?.action()
+    private fun Touch.action(): KeyAction? = when (val dir = direction) {
+        SwipeDirection.LEFT, SwipeDirection.RIGHT -> zone.single(dir)
+        SwipeDirection.UP -> key?.up
+        SwipeDirection.DOWN -> key?.down
+        null -> key?.tap
     }
     fun stationary(id: Int) = touches[id]?.let { it.direction == null } == true
 
@@ -32,7 +31,9 @@ class TouchTracker {
         val gridY = y / height.coerceAtLeast(1f) * layout.rows
         val key = layout.keys.firstOrNull { gridX >= it.x && gridX < it.x + it.width && gridY >= it.y && gridY < it.y + it.height }
         val zone = Gestures.zone(x, y, width, height, options.columns, options.splitZones)
-        touches[id] = Touch(x, y, key, options.zones.getOrElse(zone) { ZoneActions() })
+        val actions = if (key?.tap == KeyAction.text(" ")) options.spaceSwipes else options.zones.getOrElse(zone) { ZoneActions() }
+        touches[id] = Touch(x, y, key, actions, key?.let { (it.x + it.width / 2) * width / layout.columns },
+            key?.let { (it.y + it.height / 2) * height / layout.rows })
     }
     fun move(id: Int, x: Float, y: Float, threshold: Float) {
         val touch = touches[id] ?: return
@@ -41,13 +42,7 @@ class TouchTracker {
     }
     fun up(id: Int, x: Float, y: Float, threshold: Float): KeyAction? {
         move(id, x, y, threshold)
-        val touch = touches.remove(id) ?: return null
-        return when (touch.direction) {
-            SwipeDirection.LEFT, SwipeDirection.RIGHT -> touch.zone.single(touch.direction!!)
-            SwipeDirection.UP -> touch.key?.up
-            SwipeDirection.DOWN -> touch.key?.down
-            null -> touch.key?.tap
-        }
+        return touches.remove(id)?.action()
     }
     fun cancel() { touches.clear() }
 }

@@ -1,6 +1,8 @@
 package com.example.myapplication.keyboard
 import kotlin.math.abs
-enum class SwipeDirection { LEFT, RIGHT, UP, DOWN }
+enum class SwipeDirection { LEFT, RIGHT, UP, DOWN;
+    val horizontal get() = this == LEFT || this == RIGHT
+}
 object Gestures {
     fun direction(dx: Float, dy: Float, threshold: Float): SwipeDirection? {
         if (abs(dx) >= threshold && abs(dx) > abs(dy) * 1.2f)
@@ -20,13 +22,18 @@ data class ZoneActions(
 ) {
     fun single(direction: SwipeDirection) = if (direction == SwipeDirection.LEFT) left else right
 }
+fun defaultSpaceSwipes() = ZoneActions(KeyAction(ActionType.PREVIOUS_LANGUAGE), KeyAction(ActionType.LANGUAGE))
+
+internal val oldLowerLeftZone = ZoneActions(KeyAction(ActionType.CAPS_LOCK), KeyAction(ActionType.SHIFT_ONCE))
+internal val lowerLeftZone = ZoneActions(KeyAction(ActionType.EMOJI), KeyAction(ActionType.NUMPAD))
+
 fun defaultZones(columns: Int, split: Boolean): List<ZoneActions> = List(columns * if (split) 2 else 1) { index ->
     when {
         split && index < columns && index == columns - 1 -> ZoneActions(KeyAction(ActionType.UNDO), KeyAction(ActionType.REDO))
         split && index == 0 -> ZoneActions(KeyAction(ActionType.ONE_HAND_LEFT), KeyAction(ActionType.ONE_HAND_RIGHT))
         else -> when (index % columns) {
         0 -> if (columns == 1) ZoneActions(KeyAction(ActionType.BACKSPACE), KeyAction(ActionType.DELETE_WORD))
-        else ZoneActions(KeyAction(ActionType.CAPS_LOCK), KeyAction(ActionType.SHIFT_ONCE))
+        else lowerLeftZone
         columns - 1 -> ZoneActions(KeyAction(ActionType.BACKSPACE), KeyAction(ActionType.DELETE_WORD))
         else -> ZoneActions()
         }

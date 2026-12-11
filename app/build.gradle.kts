@@ -16,9 +16,9 @@ android {
         applicationId = "com.example.myapplication"
         minSdk = 24
         targetSdk = 36
-        versionCode = 36
-        versionName = "0.36"
-        manifestPlaceholders["soulAppLabel"] = if (sideBySide) "Soul Keyboard (Backup)" else "@string/app_name"
+        versionCode = 37
+        versionName = "0.37"
+        manifestPlaceholders["soulAppLabel"] = "@string/app_name"
         externalNativeBuild {
             cmake { arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON" }
         }

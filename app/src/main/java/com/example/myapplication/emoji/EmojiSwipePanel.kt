@@ -22,6 +22,7 @@ internal class EmojiSwipePanel(
     private var startX = 0f
     private var startY = 0f
     private var zone: ZoneActions? = null
+    private var bottomSwipe: EmojiBrowserView.BottomSwipe? = null
     private var claimed: KeyAction? = null
     private var claimedDirection = SwipeDirection.RIGHT
 
@@ -31,19 +32,24 @@ internal class EmojiSwipePanel(
                 startX = event.x
                 startY = event.y
                 claimed = null
-                val tabHeight = (getChildAt(0) as? EmojiBrowserView)?.categoryStripHeight ?: 0
+                val browser = getChildAt(0) as? EmojiBrowserView
+                bottomSwipe = browser?.bottomSwipeAt(startX, startY)
+                val tabHeight = browser?.categoryStripHeight ?: 0
                 zone = if (startY < tabHeight) null else options.zones.getOrNull(
                     Gestures.zone(startX, startY, width.toFloat(), height.toFloat(), options.columns, options.splitZones)
                 )
+                if (bottomSwipe?.space == true) zone = options.spaceSwipes
             }
-            MotionEvent.ACTION_POINTER_DOWN -> zone = null
+            MotionEvent.ACTION_POINTER_DOWN -> { zone = null; bottomSwipe = null }
             MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
                 val direction = zone?.let { Gestures.direction(event.x - startX, event.y - startY, threshold) }
                 if (direction != null) {
-                    if (direction == SwipeDirection.LEFT || direction == SwipeDirection.RIGHT) {
-                        claimedDirection = direction
-                        claimed = zone?.single(direction)?.takeUnless { it.type == ActionType.NONE }
-                    }
+                    claimedDirection = direction
+                    claimed = when (direction) {
+                        SwipeDirection.LEFT, SwipeDirection.RIGHT -> zone?.single(direction)
+                        SwipeDirection.UP -> bottomSwipe?.up
+                        SwipeDirection.DOWN -> bottomSwipe?.down
+                    }?.takeUnless { it.type == ActionType.NONE }
                     zone = null
                     if (claimed != null) {
                         // End the grid tap or bottom-key hold before consuming the swipe.
@@ -60,8 +66,12 @@ internal class EmojiSwipePanel(
             zone = null
             claimed = null
             if (event.actionMasked == MotionEvent.ACTION_UP && swipe != null) {
-                onSwipe(SwipeCue((startX + event.x) / 2, (startY + event.y) / 2, claimedDirection), swipe)
+                val key = bottomSwipe
+                val cue = if (!claimedDirection.horizontal && key != null) SwipeCue(key.x, key.y, claimedDirection)
+                    else SwipeCue((startX + event.x) / 2, (startY + event.y) / 2, claimedDirection)
+                onSwipe(cue, swipe)
             }
+            bottomSwipe = null
         }
         return swipe != null || super.dispatchTouchEvent(event) || zone != null
     }

@@ -66,7 +66,7 @@ class SoulInputMethodService : InputMethodService() {
     private fun translationAvailable() = preferences.prefs.getBoolean("sentenceTranslation", false) && SuggestionPrivacy.allowed(currentInputEditorInfo?.inputType ?: 0)
     private fun closeTranslation() {
         translationPanel?.let { it.dispose(); panel?.removeView(it) }; translationPanel = null
-        candidates?.visibility = if (canSuggest() || translationAvailable()) View.VISIBLE else View.GONE
+        candidates?.visibility = View.VISIBLE
     }
     private fun toggleTranslation() {
         if (!translationAvailable()) return
@@ -84,6 +84,7 @@ class SoulInputMethodService : InputMethodService() {
     }
     private var language = "en"
     private var page = "letters"
+    private var emojiReturnPage = "letters"
     private val shift = ShiftState()
     private val caps get() = shift.active
     private var options = KeyboardOptions()
@@ -99,7 +100,7 @@ class SoulInputMethodService : InputMethodService() {
     private var dictionaryProblem: String? = null
     private val refreshOptions = Runnable { if (viewActive) scheduleLayoutChange() }
     private val dictionaryListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key in listOf("sentenceTranslation", "dictionary_revision", "zoneFeedback", "hideLetterControls", "suggestions", "zones", "splitZones", "columns", "showZones", "animateGradient", "zoneColor", "portraitHeightPercent", "landscapeHeightPercent", "portraitWidth", "bottomGapQuarters", "suggestionSize", "suggestionHeight", "keyOpacity", "highlightOpacity", "feedbackMillis", "soundVolume", "vibrationStrength") || key?.startsWith("color_") == true) {
+        if (key in listOf("sentenceTranslation", "dictionary_revision", "zoneFeedback", "hideLetterControls", "suggestions", "zones", "spaceSwipes", "splitZones", "columns", "showZones", "animateGradient", "zoneColor", "portraitHeightPercent", "landscapeHeightPercent", "portraitWidth", "bottomGapQuarters", "suggestionSize", "suggestionHeight", "keyOpacity", "highlightOpacity", "feedbackMillis", "soundVolume", "vibrationStrength") || key?.startsWith("color_") == true) {
             main.removeCallbacks(refreshOptions); main.post(refreshOptions)
         }
     }
@@ -135,7 +136,7 @@ class SoulInputMethodService : InputMethodService() {
         keyboard = SoulKeyboardView(this).also { view ->
             view.sharedBackground = true
             view.onAction = ::handleAction
-            view.onSwipe = { cue, action -> showSwipe(view, cue, action) }
+            view.onSwipe = { cue, action -> handleSwipe(view, cue, action) }
             body.addView(view)
         }
         outer.addView(body, FrameLayout.LayoutParams(-1, -2, Gravity.RIGHT))
@@ -145,6 +146,7 @@ class SoulInputMethodService : InputMethodService() {
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         panel?.clearSwipe()
+        candidates?.showRecent(null)
         closeTranslation()
         edits.clear()
         inputActive = true
@@ -153,6 +155,7 @@ class SoulInputMethodService : InputMethodService() {
         invalidateSuggestions()
         keyboard?.cancelTouches()
         if (!restarting) {
+            emojiReturnPage = "letters"
             shift.reset()
             val inputClass = (attribute?.inputType ?: 0) and InputType.TYPE_MASK_CLASS
             page = if (inputClass == InputType.TYPE_CLASS_NUMBER || inputClass == InputType.TYPE_CLASS_PHONE ||
@@ -187,7 +190,7 @@ class SoulInputMethodService : InputMethodService() {
         } else resources.configuration.screenHeightDp
         val requestedHeight = if (landscape) options.landscapeHeight else options.portraitHeight
         val headerHeight = if (translationAvailable()) options.suggestionHeight.coerceAtLeast(36) else options.suggestionHeight
-        val barHeight = if (canSuggest() || translationPanel != null || translationAvailable() || (page == "emoji" && !emojis.installed())) headerHeight else 0
+        val barHeight = headerHeight
         // Percentage describes the entire keyboard, including its toolbar and bottom gap.
         val totalHeight = screenHeight.coerceAtLeast(1) * requestedHeight.coerceIn(20, 100) / 100f
         val height = ((totalHeight - barHeight) / (1f + options.bottomGapQuarters / 16f)).toInt().coerceAtLeast(1)
@@ -199,9 +202,10 @@ class SoulInputMethodService : InputMethodService() {
             layoutParams = LinearLayout.LayoutParams(-1, dp(headerHeight))
             style(theme, options.suggestionSize)
             emojiMore = false
-            translationEnabled = translationAvailable()
+            translationEnabled = page == "letters" && translationAvailable()
+            if (page != "letters") show(emptyList())
             onOpenEmoji = { openSettings(6) }
-            visibility = if (translationPanel == null && (canSuggest() || emojiMore || translationAvailable())) View.VISIBLE else View.GONE
+            visibility = if (translationPanel == null) View.VISIBLE else View.GONE
         }
         translationPanel?.layoutParams = LinearLayout.LayoutParams(-1, dp(headerHeight))
         keyboard?.layoutParams = LinearLayout.LayoutParams(-1, dp(height))
@@ -267,20 +271,19 @@ class SoulInputMethodService : InputMethodService() {
         }
     }
     private fun handleEmojiSwipe(cue: SwipeCue, action: KeyAction) {
-        emojiBrowser?.let { showSwipe(it, cue, action) }
-        handleAction(action)
+        val browser = emojiBrowser ?: return
+        handleSwipe(browser, cue, action)
     }
 
-    private fun showSwipe(source: View, cue: SwipeCue, action: KeyAction) {
-        val displayedAction = when {
-            action.type == ActionType.NUMPAD && page == "numbers" -> ActionType.LETTERS
-            action.type == ActionType.EMOJI && page == "emoji" -> ActionType.LETTERS
-            else -> action.type
-        }
-        panel?.showSwipe(source, cue, displayedAction)
+    private fun handleSwipe(source: View, cue: SwipeCue, action: KeyAction) {
+        panel?.showSwipe(source, cue)
+        handleAction(action, cue.direction)
     }
 
-    private fun handleAction(action: KeyAction) {
+    private fun handleAction(action: KeyAction) = handleAction(action, null)
+
+    private fun handleAction(action: KeyAction, direction: SwipeDirection?) {
+        if (direction?.horizontal != false || action.type == ActionType.TEXT) updateRecent(action)
         if (action.type == ActionType.TEXT && action.text.isNotEmpty()) panel?.typed()
         feedback.play(action, options)
         if (action.type == ActionType.HIDE_KEYBOARD) { requestHideSelf(0); return }
@@ -327,11 +330,19 @@ class SoulInputMethodService : InputMethodService() {
             }
             ActionType.CLIPBOARD -> { closeTranslation(); captureClipboard(); page = "clipboard"; scheduleLayoutChange() }
             ActionType.NUMPAD -> { page = if (page == "numbers") "letters" else "numbers"; scheduleLayoutChange() }
-            ActionType.EMOJI -> { closeTranslation(); page = if (page == "emoji") "letters" else "emoji"; scheduleLayoutChange() }
+            ActionType.EMOJI -> {
+                closeTranslation()
+                if (page == "emoji") page = emojiReturnPage else {
+                    emojiReturnPage = if (page == "numbers") "numbers" else "letters"
+                    page = "emoji"
+                }
+                scheduleLayoutChange()
+            }
             ActionType.LETTERS -> { page = "letters"; scheduleLayoutChange() }
-            ActionType.LANGUAGE -> {
-                language = preferences.nextLanguage(language); page = "letters"
-                preferences.setLanguage(language); scheduleLayoutChange()
+            ActionType.LANGUAGE, ActionType.PREVIOUS_LANGUAGE -> {
+                language = preferences.nextLanguage(language, forward = action.type == ActionType.LANGUAGE)
+                page = "letters"
+                scheduleLayoutChange()
             }
             ActionType.ONE_HAND_LEFT, ActionType.ONE_HAND_RIGHT, ActionType.ONE_HAND_OFF -> {
                 val mode = when (action.type) { ActionType.ONE_HAND_LEFT -> "left"; ActionType.ONE_HAND_RIGHT -> "right"; else -> "off" }
@@ -346,6 +357,37 @@ class SoulInputMethodService : InputMethodService() {
             ActionType.SYSTEM_KEYBOARD -> getSystemService(InputMethodManager::class.java).showInputMethodPicker()
         }
     }
+    private fun updateRecent(action: KeyAction) {
+        val info = currentInputEditorInfo
+        val label = when (action.type) {
+            ActionType.NONE -> return
+            ActionType.TEXT -> {
+                if (!SuggestionPrivacy.forClipboard(info?.inputType ?: 0, info?.imeOptions ?: 0)) return
+                val value = if (caps) action.text.uppercase(Locale.forLanguageTag(language)) else action.text
+                recentText(value)
+            }
+            ActionType.DELETE_WORD -> "Del word"
+            ActionType.FORWARD_DELETE -> "Delete"
+            ActionType.NUMPAD -> if (page == "numbers") "ABC" else "Numbers"
+            ActionType.EMOJI -> if (page == "emoji") if (emojiReturnPage == "numbers") "Numbers" else "ABC" else "Emoji"
+            ActionType.LETTERS -> "ABC"
+            ActionType.ENTER -> "Enter"
+            ActionType.LANGUAGE -> "Next layout"
+            ActionType.PREVIOUS_LANGUAGE -> "Prev layout"
+            ActionType.SYSTEM_KEYBOARD -> "Layouts"
+            else -> action.type.title
+        }
+        candidates?.showRecent(label)
+    }
+
+    private fun recentText(value: String): String {
+        if (value == " ") return "Space"
+        if (value.isBlank()) return "Text"
+        val line = value.lineSequence().first()
+        val count = line.codePointCount(0, line.length)
+        return if (count <= 8) line else line.substring(0, line.offsetByCodePoints(0, 8)) + "…"
+    }
+
     private fun openSettings(tab: Int = 0) {
         startActivity(Intent(this, MainActivity::class.java).putExtra("tab", tab).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
     }
@@ -372,7 +414,7 @@ class SoulInputMethodService : InputMethodService() {
     }
 
     private fun canShowWords() = canSuggest()
-    private fun canSuggest(): Boolean = translationPanel == null && options.suggestions && SuggestionPrivacy.forSuggestions(currentInputEditorInfo?.inputType ?: 0)
+    private fun canSuggest(): Boolean = page == "letters" && translationPanel == null && options.suggestions && SuggestionPrivacy.forSuggestions(currentInputEditorInfo?.inputType ?: 0)
     private fun invalidateSuggestions() {
         generation++
         main.removeCallbacks(updateSuggestions)
@@ -424,9 +466,11 @@ class SoulInputMethodService : InputMethodService() {
                 val after = connection.getTextAfterCursor(64, 0)?.toString().orEmpty()
                 val word = TextOperations.wordBeforeCursor(before)
                 val suffix = TextOperations.wordAfterCursor(after)
+                if (word.isEmpty() && suffix.isNotEmpty()) return@runCatching null
+                val previous = TextOperations.previousContextWord(before, word)
                 val snapshot = CandidateSnapshot(requestGeneration, cursor, word, suffix)
                 val dictionary = dictionaries.load(dictionaryId)?.firstOrNull { it.name == "main" }
-                snapshot to if (dictionary == null) null else SuggestionEngine.suggest(word, NativeWordLookup(dictionary), locale = Locale.forLanguageTag(currentLanguage.id))
+                snapshot to if (dictionary == null) null else SuggestionEngine.suggest(word, NativeWordLookup(dictionary), locale = Locale.forLanguageTag(currentLanguage.id), previous = previous)
             }
             main.post {
                 if (requestGeneration == generation && inputActive && viewActive && canSuggest() && page == "letters") {
@@ -457,10 +501,15 @@ class SoulInputMethodService : InputMethodService() {
         editing {
         connection.beginBatchEdit()
         try {
-            if (connection.deleteSurroundingText(snapshot.before.length, snapshot.after.length)) {
+            if ((snapshot.before.isEmpty() && snapshot.after.isEmpty()) ||
+                connection.deleteSurroundingText(snapshot.before.length, snapshot.after.length)) {
                 feedback.play(KeyAction.text(word), options)
                 val separator = if (after.length == snapshot.after.length) " " else ""
-                if (connection.commitText(word + separator, 1)) panel?.typed()
+                if (connection.commitText(word + separator, 1)) {
+                    panel?.typed()
+                    if (SuggestionPrivacy.forClipboard(currentInputEditorInfo?.inputType ?: 0,
+                            currentInputEditorInfo?.imeOptions ?: 0)) candidates?.showRecent(recentText(word))
+                }
             }
         } finally { connection.endBatchEdit() }
         }
@@ -469,6 +518,7 @@ class SoulInputMethodService : InputMethodService() {
     override fun onFinishInputView(finishingInput: Boolean) {
         viewActive = false
         panel?.clearSwipe()
+        candidates?.showRecent(null)
         closeTranslation()
         keyboard?.cancelTouches()
         invalidateSuggestions()

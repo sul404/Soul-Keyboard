@@ -36,9 +36,9 @@ class SwipeAppearanceTest {
         val middle = frame(4650)
         assertTrue(middle.second)
         assertFalse(original.sameAs(middle.first))
-        val settled = frame(4900)
+        val settled = frame(5500)
         assertFalse(settled.second)
-        assertTrue(settled.first.sameAs(frame(5300).first))
+        assertTrue(settled.first.sameAs(frame(5750).first))
     }
 
     @Test fun freshHighlightDefaultsTo200MillisAndStoredDurationWins() {

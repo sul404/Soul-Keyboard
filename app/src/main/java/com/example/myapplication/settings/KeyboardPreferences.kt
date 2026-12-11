@@ -26,6 +26,7 @@ data class KeyboardOptions(
     val zoneFeedback: Boolean = true,
     val portraitOneHand: String = "off",
     val animateGradient: Boolean = false,
+    val spaceSwipes: ZoneActions = defaultSpaceSwipes(),
 )
 data class LayoutProfile(val id: String, val title: String, val language: String)
 
@@ -133,6 +134,7 @@ class KeyboardPreferences(private val context: Context) {
         // Never replace a user's arbitrary assignments during an app update.
         if (columns == 2 && split && zones.size == 4) {
             val historical = defaultZones(2, true).toMutableList().apply {
+                this[2] = oldLowerLeftZone
                 this[0] = ZoneActions(KeyAction(ActionType.UNDO), KeyAction(ActionType.REDO))
                 this[1] = ZoneActions(KeyAction(ActionType.ONE_HAND_LEFT), KeyAction(ActionType.ONE_HAND_RIGHT))
             }
@@ -144,6 +146,14 @@ class KeyboardPreferences(private val context: Context) {
             }
         }
         if (!prefs.getBoolean("gestureDefaultRepair22", false)) prefs.edit().putBoolean("gestureDefaultRepair22", true).apply()
+        if (!prefs.getBoolean("spaceSwipeDefaults37", false)) {
+            val editor = prefs.edit().putBoolean("spaceSwipeDefaults37", true)
+            if (split && zones.getOrNull(columns) == oldLowerLeftZone) {
+                zones = zones.toMutableList().apply { this[columns] = lowerLeftZone }
+                editor.putString("zones", zonesJson(zones).toString())
+            }
+            editor.apply()
+        }
         // Saved gestures belong to the user. Only missing entries use current defaults.
         if (!prefs.contains("portraitHeightPercent")) {
             val config = context.resources.configuration
@@ -175,12 +185,15 @@ class KeyboardPreferences(private val context: Context) {
             prefs.getInt("feedbackMillis", DEFAULT_KEY_FEEDBACK_MILLIS).coerceIn(0, 3000),
             prefs.getInt("keyOpacity", 50).coerceIn(0, 100), prefs.getInt("soundVolume", 0).coerceIn(0,100), prefs.getInt("vibrationStrength", 44).coerceIn(0,100), prefs.getBoolean("showZones", true), prefs.getInt("zoneColor", 0xFF171A1F.toInt()),
             prefs.getString("landscapeOneHand", "off").takeIf { it in listOf("off", "left", "right") } ?: "off", prefs.getInt("highlightOpacity", 100).coerceIn(0, 100), prefs.getBoolean("hideLetterControls", false), prefs.getBoolean("zoneFeedback", true), prefs.getString("portraitOneHand", "off").takeIf { it in listOf("off", "left", "right") } ?: "off",
-            prefs.getBoolean("animateGradient", false))
+            prefs.getBoolean("animateGradient", false), runCatching {
+                val json = JSONObject(prefs.getString("spaceSwipes", null) ?: return@runCatching defaultSpaceSwipes())
+                ZoneActions(readAction(json.getJSONObject("left")), readAction(json.getJSONObject("right")))
+            }.getOrDefault(defaultSpaceSwipes()))
     }
+    private fun zoneJson(zone: ZoneActions) = JSONObject().put("left", actionJson(zone.left)).put("right", actionJson(zone.right))
+    private fun zonesJson(zones: List<ZoneActions>) = JSONArray().also { array -> zones.forEach { array.put(zoneJson(it)) } }
+
     fun save(options: KeyboardOptions) {
-        val zones = JSONArray()
-        options.zones.forEach { z -> zones.put(JSONObject().put("left", actionJson(z.left))
-            .put("right", actionJson(z.right))) }
         prefs.edit().putString("portraitOneHand", options.portraitOneHand).putBoolean("zoneFeedback", options.zoneFeedback).putBoolean("hideLetterControls", options.hideLetterControls).putInt("highlightOpacity", options.highlightOpacity).putString("landscapeOneHand", options.oneHand).putInt("bottomGapDefaultVersion", 2).remove("theme").putInt("keyOpacity", options.keyOpacity)
             .putInt("gestureDefaultsVersion", 2).putBoolean("showZones", options.showZones).putBoolean("animateGradient", options.animateGradient).putInt("zoneColor", options.zoneColor)
             .putString("themeName", options.colors.name).putInt("color_background", options.colors.background).putInt("color_key", options.colors.key)
@@ -193,7 +206,8 @@ class KeyboardPreferences(private val context: Context) {
             .putInt("suggestionHeight", options.suggestionHeight).putBoolean("suggestions", options.suggestions)
             .putInt("columns", options.columns).putBoolean("splitZones", options.splitZones)
             .remove("doubleSwipeMs").putInt("swipeDistance", options.swipeDistance)
-            .putInt("bottomGapQuarters", options.bottomGapQuarters).putString("zones", zones.toString()).apply()
+            .putInt("bottomGapQuarters", options.bottomGapQuarters).putString("zones", zonesJson(options.zones).toString())
+            .putString("spaceSwipes", zoneJson(options.spaceSwipes).toString()).putBoolean("spaceSwipeDefaults37", true).apply()
     }
     fun layout(name: String): KeyboardLayout {
         if (KeyboardLanguages.all.any { it.id == name }) return DefaultKeyboardLayouts.get(name)
@@ -271,9 +285,10 @@ class KeyboardPreferences(private val context: Context) {
     }
     fun enabledLanguages(): List<String> = enabledLayouts().map(::layoutLanguage).distinct()
     fun language(): String = prefs.getString("language", "en").takeIf { it in enabledLanguages() } ?: enabledLanguages().first()
-    fun nextLanguage(current: String): String {
+    fun nextLanguage(current: String, forward: Boolean = true): String {
         val values = enabledLayouts()
-        val next = values[(values.indexOf(activeLayout(current)) + 1) % values.size]
+        val index = values.indexOf(activeLayout(current)).coerceAtLeast(0)
+        val next = values[(index + values.size + if (forward) 1 else -1) % values.size]
         prefs.edit().putString("selectedLayout", next).putString("language", layoutLanguage(next)).apply()
         return layoutLanguage(next)
     }

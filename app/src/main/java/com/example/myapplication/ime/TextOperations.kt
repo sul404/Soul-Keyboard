@@ -26,6 +26,12 @@ object TextOperations {
             index -= Character.charCount(text.codePointBefore(index))
         return text.substring(index)
     }
+    fun previousContextWord(before: String, current: String): String? {
+        val boundary = before.dropLast(current.length)
+        if (boundary.lastOrNull() !in listOf(' ', '\t', '\u00a0')) return null
+        return wordBeforeCursor(boundary.trimEnd(' ', '\t', '\u00a0')).takeIf { it.isNotEmpty() }
+    }
+
     fun wordAfterCursor(text: String): String {
         var index = 0
         while (index < text.length && isWord(text.codePointAt(index)))

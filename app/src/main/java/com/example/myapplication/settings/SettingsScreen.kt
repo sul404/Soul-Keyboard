@@ -311,13 +311,23 @@ private fun GestureSettings(options: KeyboardOptions, save: (KeyboardOptions) ->
             }
         }
     }
+    UiText("Space bar swipes", style = MaterialTheme.typography.titleMedium)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(true to options.spaceSwipes.left, false to options.spaceSwipes.right).forEach { (left, action) ->
+            OutlinedButton({ editing = -1 to left }, Modifier.weight(1f)) {
+                UiText((if (left) "← " else "→ ") + localized(if (action.type == ActionType.TEXT) action.text else action.type.title))
+            }
+        }
+    }
     editing?.let { (index, left) ->
-        val current = options.zones[index].let { if (left) it.left else it.right }
+        val zone = if (index < 0) options.spaceSwipes else options.zones[index]
+        val current = if (left) zone.left else zone.right
         var text by remember(index, left) { mutableStateOf(current.text) }
         fun assign(action: KeyAction) {
-            val zones = options.zones.toMutableList()
-            zones[index] = if (left) zones[index].copy(left = action) else zones[index].copy(right = action)
-            save(options.copy(zones = zones)); editing = null
+            val updated = if (left) zone.copy(left = action) else zone.copy(right = action)
+            if (index < 0) save(options.copy(spaceSwipes = updated))
+            else save(options.copy(zones = options.zones.toMutableList().apply { this[index] = updated }))
+            editing = null
         }
         AlertDialog(onDismissRequest = { editing = null }, title = { UiText(if (left) "Swipe left" else "Swipe right") }, text = {
             Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
@@ -330,7 +340,7 @@ private fun GestureSettings(options: KeyboardOptions, save: (KeyboardOptions) ->
         }, confirmButton = { CompactButton({ editing = null }) { UiText("Cancel") } })
     }
     SettingSlider("Swipe distance", options.swipeDistance, 12..60, " dp") { save(options.copy(swipeDistance = it)) }
-    OutlinedButton({ editing = null; save(options.copy(columns = 2, splitZones = true, zones = defaultZones(2, true))) }) {
+    OutlinedButton({ editing = null; save(options.copy(columns = 2, splitZones = true, zones = defaultZones(2, true), spaceSwipes = defaultSpaceSwipes())) }) {
         UiText("Reset gestures")
     }
 }

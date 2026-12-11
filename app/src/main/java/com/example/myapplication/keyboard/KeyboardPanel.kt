@@ -33,10 +33,10 @@ class KeyboardPanel(context: Context) : LinearLayout(context) {
 
     fun typed() { if (backdrop.typed()) invalidate() }
 
-    fun showSwipe(source: View, cue: SwipeCue, action: ActionType) {
+    fun showSwipe(source: View, cue: SwipeCue) {
         if (!options.zoneFeedback) return
         // Both the letter view and the emoji panel are direct children of this backdrop.
-        swipeFeedback.show(cue.copy(x = cue.x + source.left, y = cue.y + source.top), action)
+        swipeFeedback.show(cue.copy(x = cue.x + source.left, y = cue.y + source.top))
         invalidate()
     }
 

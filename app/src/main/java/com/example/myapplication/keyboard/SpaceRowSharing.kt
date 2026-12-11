@@ -3,6 +3,7 @@ package com.example.myapplication.keyboard
 /** Copy the space row; only Space absorbs differences in grid width. */
 object SpaceRowSharing {
     fun copy(source: KeyboardLayout, target: KeyboardLayout, language: String, numbers: Boolean): KeyboardLayout? {
+        if (numbers) return null // The numeric keypad has its own fixed row structure.
         val space = source.keys.singleOrNull { it.tap == KeyAction.text(" ") && it.y == source.rows - 1 } ?: return null
         val destination = target.keys.lastOrNull { it.tap == KeyAction.text(" ") }?.y ?: return null
         val delta = target.columns - source.columns
@@ -10,14 +11,13 @@ object SpaceRowSharing {
         val row = source.row(space.y.toInt())
         val keys = source.keys.filter { it.y == space.y }.map { key ->
             val tap = when {
-                numbers && key.tap.type == ActionType.NUMPAD -> KeyAction(ActionType.LETTERS)
-                !numbers && key.tap.type == ActionType.LETTERS -> KeyAction(ActionType.NUMPAD)
+                key.tap.type == ActionType.LETTERS -> KeyAction(ActionType.NUMPAD)
                 else -> key.tap
             }
             val label = when {
-                key.tap.type == ActionType.LANGUAGE && !numbers -> language.uppercase(java.util.Locale.ROOT)
-                key.id == space.id && KeyboardLanguages.all.any { it.title == key.label } && !numbers -> KeyboardLanguages.get(language).title
-                tap.type != key.tap.type -> if (numbers) "ABC" else "123"
+                key.tap.type == ActionType.LANGUAGE -> language.uppercase(java.util.Locale.ROOT)
+                key.id == space.id && KeyboardLanguages.all.any { it.title == key.label } -> KeyboardLanguages.get(language).title
+                tap.type != key.tap.type -> "123"
                 else -> key.label
             }
             key.copy(id = java.util.UUID.randomUUID().toString(), label = label, tap = tap,

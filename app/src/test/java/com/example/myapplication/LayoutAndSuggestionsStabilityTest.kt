@@ -65,7 +65,7 @@ class LayoutAndSuggestionsStabilityTest {
         view.style(KeyboardTheme(), 18)
         view.show(emptyList(), "Download dictionary: English")
         shadowOf(Looper.getMainLooper()).idle()
-        val row = view.getChildAt(0) as LinearLayout
+        val row = view.row
         val original = row.getChildAt(0)
         repeat(20) { view.show(emptyList(), "Download dictionary: English"); shadowOf(Looper.getMainLooper()).idle() }
         assertSame(original, row.getChildAt(0))
@@ -88,7 +88,7 @@ class LayoutAndSuggestionsStabilityTest {
             activity.setContentView(root); service.onStartInputView(info, false)
             shadowOf(Looper.getMainLooper()).idle()
             val body = root.getChildAt(0) as LinearLayout
-            val row = (body.getChildAt(0) as CandidatesView).getChildAt(0) as LinearLayout
+            val row = (body.getChildAt(0) as CandidatesView).row
             val original = row.getChildAt(0)
             assertNotNull(original)
             repeat(8) {

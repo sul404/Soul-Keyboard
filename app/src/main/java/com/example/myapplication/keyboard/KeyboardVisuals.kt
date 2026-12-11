@@ -3,9 +3,6 @@ package com.example.myapplication.keyboard
 import android.graphics.*
 import androidx.core.graphics.ColorUtils
 import com.example.myapplication.settings.KeyboardOptions
-import kotlin.math.hypot
-import kotlin.math.sin
-import kotlin.math.cos
 
 object PressFade {
     fun surface(base: Int, pressed: Int, fade: Int, strength: Float, keyOpacity: Int, highlightOpacity: Int): Int {
@@ -34,76 +31,76 @@ object KeyboardGeometry {
     fun total(height: Int, quarters: Int, suggestions: Int) = height + bottomGap(height, quarters) + suggestions
 }
 
-/** A single theme-colored gradient. Gestures do not affect its geometry or palette. */
+/** Fixed light pools breathe in place; only their intensity changes during typing. */
 internal class KeyboardBackdrop {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
-    private val matrix = Matrix()
-    private var shader: LinearGradient? = null
+    private val basePaint = Paint(Paint.DITHER_FLAG)
+    private val lightPaint = Paint(Paint.DITHER_FLAG)
     private var palette: Pair<Int, Int>? = null
     private var animated = false
-    private var pulse = 0
+    private var widthCache = 0
+    private var heightCache = 0
+    private var leftLight: Shader? = null
+    private var rightLight: Shader? = null
     private var started = 0L
-    private var from = Pose()
-    private var to = Pose()
-
-    private data class Pose(val x: Float = .43f, val y: Float = .5f, val angle: Float = 24f) {
-        fun toward(other: Pose, amount: Float) = Pose(
-            x + (other.x - x) * amount,
-            y + (other.y - y) * amount,
-            angle + (other.angle - angle) * amount,
-        )
-    }
+    private var from = .30f
+    private var to = .30f
 
     fun configure(options: KeyboardOptions) {
-        val newPalette = if (options.showZones) options.colors.background to options.zoneColor else null
-        val animate = options.animateGradient && newPalette != null &&
+        val next = if (options.showZones) options.colors.background to options.zoneColor else null
+        val animate = options.animateGradient && next != null &&
             (android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled())
-        if (animated != animate || palette != newPalette) {
-            started = 0L
-            pulse = 0
-            to = Pose()
+        if (palette != next) {
+            widthCache = 0
+            heightCache = 0
         }
+        if (animated != animate || palette != next) {
+            started = 0
+            to = .30f
+        }
+        palette = next
         animated = animate
-        if (palette == newPalette) return
-        palette = newPalette
-        shader = newPalette?.let { (background, base) ->
-            val hsv = FloatArray(3)
-            Color.colorToHSV(base, hsv)
-            val value = hsv[2]
-            fun tint(delta: Float): Int {
-                hsv[2] = (value + delta).coerceIn(0f, 1f)
-                return PressFade.color(background, Color.HSVToColor(hsv), .76f)
-            }
-            LinearGradient(-1f, 0f, 1f, 0f, intArrayOf(tint(-.10f), tint(.10f), tint(-.10f)), null, Shader.TileMode.CLAMP)
-        }
-        paint.shader = shader
     }
 
     fun typed(now: Long = android.os.SystemClock.uptimeMillis()): Boolean {
-        if (!animated) return false
-        from = pose(now)
-        pulse = (pulse + 1) % 8
-        val phase = pulse * (Math.PI.toFloat() / 4)
-        to = Pose(.5f - .30f * cos(phase), .5f + .24f * sin(phase), 24f + 15f * sin(phase))
+        if (!animated || (started != 0L && now - started < DURATION)) return false
+        from = to
+        to = if (to < .5f) .70f else .30f
         started = now
         return true
     }
 
-    private fun pose(now: Long): Pose {
-        if (started == 0L || now - started >= 290) return to
-        val t = ((now - started) / 290f).coerceIn(0f, 1f)
-        return from.toward(to, t * t * (3 - 2 * t))
+    fun draw(canvas: Canvas, width: Int, height: Int, now: Long = android.os.SystemClock.uptimeMillis()): Boolean {
+        val (background, base) = palette ?: return false
+        if (width <= 0 || height <= 0) return false
+        if (width != widthCache || height != heightCache) {
+            widthCache = width
+            heightCache = height
+            val hsv = FloatArray(3)
+            Color.colorToHSV(base, hsv)
+            val brightness = hsv[2]
+            fun tint(delta: Float): Int {
+                hsv[2] = (brightness + delta).coerceIn(0f, 1f)
+                return PressFade.color(background, Color.HSVToColor(hsv), .72f)
+            }
+            basePaint.shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(),
+                tint(.025f), tint(-.07f), Shader.TileMode.CLAMP)
+            val light = tint(.145f)
+            val transparent = ColorUtils.setAlphaComponent(light, 0)
+            val radius = maxOf(width * .68f, height * .9f)
+            leftLight = RadialGradient(width * .24f, height * .26f, radius, light, transparent, Shader.TileMode.CLAMP)
+            rightLight = RadialGradient(width * .82f, height * .68f, radius, light, transparent, Shader.TileMode.CLAMP)
+        }
+        val fraction = if (started == 0L) 1f else ((now - started) / DURATION.toFloat()).coerceIn(0f, 1f)
+        val mix = from + (to - from) * fraction * fraction * (3 - 2 * fraction)
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), basePaint)
+        lightPaint.shader = leftLight
+        lightPaint.alpha = (65 + 125 * (1 - mix)).toInt()
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), lightPaint)
+        lightPaint.shader = rightLight
+        lightPaint.alpha = (65 + 125 * mix).toInt()
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), lightPaint)
+        return fraction < 1
     }
 
-    fun draw(canvas: Canvas, width: Int, height: Int, now: Long = android.os.SystemClock.uptimeMillis()): Boolean {
-        val gradient = shader ?: return false
-        if (width <= 0 || height <= 0) return false
-        val current = pose(now)
-        matrix.setScale(hypot(width.toFloat(), height.toFloat()) * .82f, 1f)
-        matrix.postRotate(current.angle)
-        matrix.postTranslate(width * current.x, height * current.y)
-        gradient.setLocalMatrix(matrix)
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
-        return started != 0L && now - started < 290
-    }
+    private companion object { const val DURATION = 950L }
 }

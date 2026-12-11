@@ -62,11 +62,14 @@ class SoulKeyboardView @JvmOverloads constructor(context: Context, attrs: Attrib
 
     private fun performAction(action: KeyAction, gesture: SwipeCue? = null) {
         if (!sharedBackground && action.type == ActionType.TEXT && action.text.isNotEmpty() && backdrop.typed()) invalidate()
-        val listener = onSwipe
         if (gesture != null && action.type != ActionType.NONE) {
-            if (listener != null) listener(gesture, action)
-            else if (options.zoneFeedback) {
-                swipeFeedback.show(gesture, action.type)
+            val listener = onSwipe
+            if (listener != null) {
+                listener(gesture, action)
+                return
+            }
+            if (options.zoneFeedback) {
+                swipeFeedback.show(gesture)
                 invalidate()
             }
         }

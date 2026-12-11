@@ -11,6 +11,23 @@ import com.example.myapplication.keyboard.*
 /** GridView recycles emoji cells; thousands of sequences never become thousands of views. */
 class EmojiBrowserView(context: Context, catalog: EmojiCatalog, private val repository: EmojiRepository,
     theme: KeyboardTheme, private val action: (KeyAction) -> Unit, private val rememberRecent: Boolean = true, private val feedbackMillis: Int = com.example.myapplication.settings.DEFAULT_KEY_FEEDBACK_MILLIS, private val keyOpacity: Int = 100, private val language: String = "en", private val highlightOpacity: Int = 100) : LinearLayout(context) {
+    internal data class BottomSwipe(val x: Float, val y: Float, val space: Boolean, val up: KeyAction, val down: KeyAction)
+    private val bottom = LinearLayout(context)
+    private var spaceKey: View? = null
+    private var enterKey: View? = null
+    internal fun bottomSwipeAt(x: Float, y: Float): BottomSwipe? {
+        for ((view, space) in listOf(spaceKey to true, enterKey to false)) {
+            val key = view ?: continue
+            val left = bottom.left + key.left
+            val top = bottom.top + key.top
+            if (x < left || x >= left + key.width || y < top || y >= top + key.height) continue
+            val up = if (space) KeyAction.text(".") else KeyAction(ActionType.SELECT_ALL)
+            val down = if (space) KeyAction.text(if (language in listOf("ar", "fa", "ur")) "؟" else "?")
+                else KeyAction(ActionType.SYSTEM_KEYBOARD)
+            return BottomSwipe(left + key.width / 2f, top + key.height / 2f, space, up, down)
+        }
+        return null
+    }
     private var selectedPage = repository.page().takeIf { it in catalog.groups || it in listOf("All emoji", "Recent emoji") } ?: "All emoji"
     private fun pageEntries(catalog: EmojiCatalog, page: String) = when (page) {
         "All emoji" -> catalog.entries
@@ -82,8 +99,7 @@ class EmojiBrowserView(context: Context, catalog: EmojiCatalog, private val repo
             action(KeyAction.text(entry.text))
         }
         addView(grid, LayoutParams(-1, 0, 1f))
-        val bottom = LinearLayout(context)
-        listOf("ABC" to KeyAction(ActionType.LETTERS), language.uppercase(java.util.Locale.ROOT).take(2) to KeyAction(ActionType.LANGUAGE),
+        listOf("ABC" to KeyAction(ActionType.LETTERS),
             "Space" to KeyAction.text(" "), "⌫" to KeyAction(ActionType.BACKSPACE), "←" to KeyAction(ActionType.ENTER)).forEach { (title, command) ->
             bottom.addView(FeedbackTextView(context).apply {
                 text = title; gravity = Gravity.CENTER; textSize = 17f; setTextColor(theme.text)
@@ -91,18 +107,11 @@ class EmojiBrowserView(context: Context, catalog: EmojiCatalog, private val repo
                 setIcons(KeyboardIcons.resource(command.type))
                 setOnClickListener { flash(); action(command) }
                 if (command.type == ActionType.ENTER) {
-                    setIcons(R.drawable.ic_corner_down_left, R.drawable.ic_scan_text, 0); contentDescription = "Enter, up: Select all"
-                    var startY = 0f
-                    setOnTouchListener { _, event ->
-                        when (event.actionMasked) {
-                            android.view.MotionEvent.ACTION_DOWN -> startY = event.y
-                            android.view.MotionEvent.ACTION_UP -> if (kotlin.math.abs(startY - event.y) > dp(24)) {
-                                isPressed = false; flash(); action(KeyAction(if (startY > event.y) ActionType.SELECT_ALL else ActionType.NONE)); return@setOnTouchListener true
-                            }
-                        }
-                        false
-                    }
+                    enterKey = this
+                    setIcons(R.drawable.ic_corner_down_left, R.drawable.ic_scan_text, R.drawable.ic_keyboard)
+                    contentDescription = "Enter, up: Select all, down: Keyboard picker"
                 }
+                if (command.text == " ") spaceKey = this
                 if (command.type == ActionType.BACKSPACE || command.text == " ") enableRepeat { action(command) }
             }, LayoutParams(0, dp(40), if (title == "Space") 2f else 1f))
         }
