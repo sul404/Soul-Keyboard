@@ -42,6 +42,11 @@ PowerShell:
 
 APK: app/build/outputs/apk/debug/app-debug.apk
 
+Build an unsigned ARM64 release with `./gradlew :app:assembleRelease -PsoulArm64`.
+Before publishing, verify the signed APK with `apksigner verify --print-certs` and inspect
+the packaged manifest with `aapt2 dump xmltree --file AndroidManifest.xml APK` to confirm
+that `android:testOnly` is absent or false.
+
 Kotlin runs in-process to avoid the Kotlin daemon connection failure observed on this machine.
 
 ## Verification

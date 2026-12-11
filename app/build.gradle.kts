@@ -3,6 +3,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val arm64Only = providers.gradleProperty("soulArm64").isPresent
+
 android {
     ndkVersion = "27.0.12077973"
     namespace = "com.example.myapplication"
@@ -14,8 +16,11 @@ android {
         applicationId = "com.example.myapplication.backup"
         minSdk = 24
         targetSdk = 36
-        versionCode = 39
-        versionName = "0.39"
+        versionCode = 40
+        versionName = "0.39.1"
+        if (arm64Only) {
+            ndk { abiFilters += "arm64-v8a" }
+        }
         externalNativeBuild {
             cmake { arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON" }
         }
