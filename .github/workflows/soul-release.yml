@@ -1,0 +1,89 @@
+name: Soul Keyboard ARM64 release
+
+on:
+  push:
+    branches: [soul-translate-1.2]
+    paths: ['.github/workflows/soul-release.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'sul404/Soul-Keyboard' && github.ref == 'refs/heads/soul-translate-1.2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Prepare Android tools
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+      - name: Test translation and assemble the release
+        run: |
+          bash gradlew --no-daemon -PsoulArm64 :app:testDebugUnitTest \
+            --tests '*SoulTranslateTest' --tests '*TranslationLoadingTest' \
+            --tests '*SettingsBackupTest' --tests '*ClipboardExpiryAndCommandsTest' \
+            --tests '*InlineCalculatorTest' :app:assembleRelease
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: unsigned-arm64
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: unsigned-arm64
+      - name: Validate the release package
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          if [[ ! -x "$tools/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;36.0.0"
+          fi
+          apk=app-release-unsigned.apk
+          metadata=$("$tools/aapt2" dump badging "$apk")
+          grep -Fq "package: name='com.example.myapplication.backup' versionCode='41' versionName='0.40'" <<< "$metadata"
+          grep -Fq "application-label:'Soul Keyboard'" <<< "$metadata"
+          grep -Fxq "native-code: 'arm64-v8a'" <<< "$metadata"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+      - name: Sign on a clean runner and verify the 0.39.1 certificate
+        env:
+          KEYSTORE_B64: ${{ secrets.SOUL_RELEASE_KEYSTORE_B64 }}
+          RELEASE_PASSWORD: ${{ secrets.SOUL_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$KEYSTORE_B64" && test -n "$RELEASE_PASSWORD" || exit 1
+          key=$(mktemp "$RUNNER_TEMP/release-XXXXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 --decode > "$key"
+          unset KEYSTORE_B64
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          apk=Soul-Keyboard-0.40-arm64.apk
+          "$signer" sign --ks "$key" --ks-pass env:RELEASE_PASSWORD --key-pass env:RELEASE_PASSWORD \
+            --out "$apk" app-release-unsigned.apk
+          unset RELEASE_PASSWORD
+          certs=$("$signer" verify --verbose --print-certs "$apk")
+          digest=$(awk '/Signer #1 certificate SHA-256 digest:/{print $NF}' <<< "$certs")
+          test "$digest" = '4c91727519be580f827a770b920f96234e1dd438e49495421c1609901b9e61c5'
+          sha256sum "$apk"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: Soul-Keyboard-0.40-arm64
+          path: Soul-Keyboard-0.40-arm64.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
