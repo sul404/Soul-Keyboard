@@ -32,18 +32,22 @@ class SettingsAndEmojiRegressionTest {
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         activity.getSharedPreferences("soul_keyboard", Context.MODE_PRIVATE).edit().clear().commit()
         repository = EmojiRepository.get(activity)
-        repository.delete(); repository.setAutomatic(true)
+        repository.releaseMemory(); repository.setAutomatic(true)
     }
     @Test fun languageSelectionCyclesOnlyEnabledLanguagesAndCannotBeEmpty() {
         val store = KeyboardPreferences(activity)
-        store.setEnabledLanguages(setOf("ar", "fr", "tr"))
+        store.setLayoutEnabled("en", false)
+        store.setLayoutEnabled("fr", true)
+        store.setLayoutEnabled("tr", true)
         store.setLanguage("fr")
         assertEquals("fr", store.language())
         assertEquals("tr", store.nextLanguage("fr"))
         assertEquals("ar", store.nextLanguage("tr"))
-        store.setEnabledLanguages(setOf("ar"))
+        store.setLayoutEnabled("fr", false)
+        store.setLayoutEnabled("tr", false)
         assertEquals("ar", store.language())
-        assertTrue(runCatching { store.setEnabledLanguages(emptySet()) }.isFailure)
+        store.setLayoutEnabled("ar", false)
+        assertEquals(listOf("ar"), store.enabledLayouts())
     }
     @Test fun gridRowSettingsAndZeroBottomSpacePersist() {
         val store = KeyboardPreferences(activity)
@@ -67,7 +71,7 @@ class SettingsAndEmojiRegressionTest {
         assertEquals(old, store.prefs.getString("layout_legacy_en", ""))
         assertEquals(layout, store.layout("en"))
     }
-    @Test fun installFailedUpdateAndDeletePreserveCorrectState() {
+    @Test fun failedEmojiUpdateAndMemoryReleasePreserveInstalledCatalog() {
         val catalog = repository.update { bytes }
         assertTrue(repository.installed())
         assertEquals(catalog, repository.load())
@@ -75,14 +79,15 @@ class SettingsAndEmojiRegressionTest {
         assertTrue(runCatching { repository.update { "<html>error</html>".toByteArray() } }.isFailure)
         assertEquals(catalog, repository.load())
         repository.remember("👍🏽")
-        repository.delete()
-        assertFalse(repository.installed())
-        assertNull(repository.load())
-        assertTrue(repository.recent().isEmpty())
+        repository.releaseMemory()
+        assertTrue(repository.installed())
+        assertEquals(catalog, repository.load())
+        assertEquals(listOf("👍🏽"), repository.recent())
+        repository.setAutomatic(false)
         assertFalse(repository.updateDue(Long.MAX_VALUE))
     }
-    @Test fun deletingDuringNetworkDownloadPreventsLateReinstall() {
-        repository.update { bytes }
+    @Test fun concurrentEmojiDownloadCannotOverwritePendingUpdate() {
+        val installed = repository.update { bytes }
         val entered = CountDownLatch(1); val release = CountDownLatch(1)
         val worker = Executors.newSingleThreadExecutor()
         try {
@@ -90,9 +95,11 @@ class SettingsAndEmojiRegressionTest {
                 runCatching { repository.update { entered.countDown(); check(release.await(10, TimeUnit.SECONDS)); bytes } }.isFailure
             }
             assertTrue(entered.await(10, TimeUnit.SECONDS))
-            repository.delete(); release.countDown()
-            assertTrue(result.get(10, TimeUnit.SECONDS))
-            assertFalse(repository.installed())
+            assertThrows(IllegalStateException::class.java) { repository.update { bytes } }
+            assertEquals(installed, repository.load())
+            release.countDown()
+            assertFalse(result.get(10, TimeUnit.SECONDS))
+            assertTrue(repository.installed())
         } finally { release.countDown(); worker.shutdownNow() }
     }
     @Test fun browserCommitsWholeEmojiAndHasWorkingLettersReturn() {

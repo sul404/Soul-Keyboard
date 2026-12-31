@@ -38,6 +38,8 @@ class ClipboardHistory(context: Context, private val now: () -> Long = System::c
         if (clip == null || clip.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true) return false
         val text = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).text?.toString() }.joinToString("\n")
         if (text.isBlank() || text.length > 20000) return false
+        // A copied device credential must not be collected when another editor opens.
+        if (text.trim().matches(Regex("[a-f0-9]{64}"))) return false
         val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
         // Distinguish a newly copied identical value from rereading the same system clip.
         val stamp = if (android.os.Build.VERSION.SDK_INT >= 26) clip.description.timestamp else 0L

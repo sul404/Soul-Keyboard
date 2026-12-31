@@ -16,8 +16,8 @@ android {
         applicationId = "com.example.myapplication.backup"
         minSdk = 24
         targetSdk = 36
-        versionCode = 40
-        versionName = "0.39.1"
+        versionCode = 41
+        versionName = "0.40"
         if (arm64Only) {
             ndk { abiFilters += "arm64-v8a" }
         }

@@ -186,7 +186,7 @@ internal object SettingsBackup {
     private val layoutPrefixes = listOf("layout_", "archived_layout_", "activeLayout_")
     private val keyboardBooleans = setOf(
         "animateGradient", "bundledSuggestions23", "defaultsV14", "defaultsV15", "feedbackDefault36", "fixedBuiltins30", "gestureDefaultRepair22",
-        "hideLetterControls", "layoutSelection31", "legacyThemeTileV1", "sentenceTranslation", "showZones",
+        "hideLetterControls", "layoutSelection31", "legacyThemeTileV1", "sentenceTranslation", "showZones", "soulTranslation",
         "spaceSwipeDefaults37", "splitZones", "suggestions", "themeDefaults39", "zoneColorsDefaultV2", "zoneFeedback",
     )
     private val keyboardInts = setOf(
@@ -197,6 +197,6 @@ internal object SettingsBackup {
     )
     private val keyboardStrings = setOf(
         "appThemeChoice", "customThemes", "landscapeOneHand", "language", "portraitOneHand", "profiles",
-        "selectedLayout", "selectedThemeTile", "spaceSwipes", "highlightStyle", "themeName", "translateSource", "translateTarget", "zones",
+        "selectedLayout", "selectedThemeTile", "spaceSwipes", "highlightStyle", "themeName", "translateSource", "translateTarget", "soulSource", "soulTarget", "zones",
     )
 }

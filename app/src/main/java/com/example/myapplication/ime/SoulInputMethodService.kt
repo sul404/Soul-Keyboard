@@ -64,7 +64,12 @@ class SoulInputMethodService : InputMethodService() {
     private var candidates: CandidatesView? = null
     private val directTranslation = com.example.myapplication.translation.DirectTranslation { currentInputConnection }
     private var translationPanel: com.example.myapplication.translation.TranslationPanel? = null
-    private fun translationAvailable() = preferences.prefs.getBoolean("sentenceTranslation", false) && SuggestionPrivacy.allowed(currentInputEditorInfo?.inputType ?: 0)
+    private fun translationAvailable(): Boolean {
+        val info = currentInputEditorInfo ?: return false
+        return preferences.prefs.getBoolean("sentenceTranslation", false) && SuggestionPrivacy.allowed(info.inputType) &&
+            (!preferences.prefs.getBoolean("soulTranslation", false) ||
+                info.imeOptions and android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0)
+    }
     private fun closeTranslation() {
         translationPanel?.let { it.dispose(); panel?.removeView(it) }; translationPanel = null
         candidates?.visibility = View.VISIBLE
@@ -103,7 +108,7 @@ class SoulInputMethodService : InputMethodService() {
     private var dictionaryProblem: String? = null
     private val refreshOptions = Runnable { if (viewActive) scheduleLayoutChange() }
     private val dictionaryListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key in listOf("sentenceTranslation", "dictionary_revision", "zoneFeedback", "hideLetterControls", "suggestions", "zones", "spaceSwipes", "splitZones", "columns", "showZones", "animateGradient", "zoneColor", "portraitHeightPercent", "landscapeHeightPercent", "portraitWidth", "bottomGapQuarters", "suggestionSize", "suggestionHeight", "keyOpacity", "highlightOpacity", "highlightStyle", "feedbackMillis", "soundVolume", "vibrationStrength") || key?.startsWith("color_") == true) {
+        if (key in listOf("soulTranslation","sentenceTranslation", "dictionary_revision", "zoneFeedback", "hideLetterControls", "suggestions", "zones", "spaceSwipes", "splitZones", "columns", "showZones", "animateGradient", "zoneColor", "portraitHeightPercent", "landscapeHeightPercent", "portraitWidth", "bottomGapQuarters", "suggestionSize", "suggestionHeight", "keyOpacity", "highlightOpacity", "highlightStyle", "feedbackMillis", "soundVolume", "vibrationStrength") || key?.startsWith("color_") == true) {
             main.removeCallbacks(refreshOptions); main.post(refreshOptions)
         }
     }
@@ -601,6 +606,7 @@ class SoulInputMethodService : InputMethodService() {
         super.onFinishInputView(finishingInput)
     }
     override fun onFinishInput() {
+        closeTranslation()
         edits.clear()
         inputActive = false
         clearCalculation()

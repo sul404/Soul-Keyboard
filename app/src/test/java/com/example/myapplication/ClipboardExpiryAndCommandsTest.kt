@@ -113,10 +113,12 @@ class ClipboardExpiryAndCommandsTest {
         assertTrue(listOf("↑", "↓", "←", "→").all { it in down })
         assertTrue(down.all { it.isNotEmpty() && it !in existing }); assertEquals(down.size, down.distinct().size)
         val prefs = KeyboardPreferences(activity)
-        val layout = prefs.layout("en")
+        val copyId = prefs.createLayout("Shortcuts", "en").id
+        val layout = prefs.layout(copyId)
         val enter = layout.keys.single { it.tap.type == ActionType.ENTER }
-        prefs.saveLayout("en", layout.copy(keys = layout.keys.map { if (it.id == enter.id) it.copy(down = KeyAction()) else it }))
-        assertEquals(ActionType.NONE, prefs.layout("en").keys.single { it.id == enter.id }.down.type)
+        prefs.saveLayout(copyId, layout.copy(keys = layout.keys.map { if (it.id == enter.id) it.copy(down = KeyAction()) else it }))
+        assertEquals(ActionType.NONE, prefs.layout(copyId).keys.single { it.id == enter.id }.down.type)
+        assertEquals(enter.down, prefs.layout("en").keys.single { it.id == enter.id }.down)
     }
     @Test fun vectorIconsLoadForEveryFunctionalAction() {
         ActionType.entries.forEach { action ->

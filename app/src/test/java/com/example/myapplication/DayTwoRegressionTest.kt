@@ -107,7 +107,7 @@ class DayTwoRegressionTest {
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
             assertEquals(android.view.View.VISIBLE, keyboard.visibility)
             assertEquals(letters, height())
-        } finally { service.onDestroy(); emoji.delete() }
+        } finally { service.onDestroy(); emoji.releaseMemory() }
     }
 
     @Test fun gradientAndAppearancePreferencesPersist() {
