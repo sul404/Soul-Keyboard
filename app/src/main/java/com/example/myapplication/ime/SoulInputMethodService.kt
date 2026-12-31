@@ -23,6 +23,7 @@ import com.example.myapplication.keyboard.*
 import com.example.myapplication.settings.KeyboardOptions
 import com.example.myapplication.settings.KeyboardPreferences
 import com.example.myapplication.suggestions.*
+import com.example.myapplication.translation.TranslationOptions
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -66,9 +67,7 @@ class SoulInputMethodService : InputMethodService() {
     private var translationPanel: com.example.myapplication.translation.TranslationPanel? = null
     private fun translationAvailable(): Boolean {
         val info = currentInputEditorInfo ?: return false
-        return preferences.prefs.getBoolean("sentenceTranslation", false) && SuggestionPrivacy.allowed(info.inputType) &&
-            (!preferences.prefs.getBoolean("soulTranslation", false) ||
-                info.imeOptions and android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0)
+        return TranslationOptions.available(preferences.prefs, info)
     }
     private fun closeTranslation() {
         translationPanel?.let { it.dispose(); panel?.removeView(it) }; translationPanel = null

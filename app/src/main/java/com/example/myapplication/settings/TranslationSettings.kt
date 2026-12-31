@@ -9,6 +9,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.example.myapplication.R
 import com.example.myapplication.translation.TranslationModels
+import com.example.myapplication.translation.TranslationOptions
 import com.example.myapplication.translation.SoulAccess
 import com.example.myapplication.translation.SoulService
 import com.example.myapplication.translation.TranslationFailure
@@ -24,7 +25,25 @@ import kotlinx.coroutines.CancellationException
 
 @Composable
 fun TranslationSettings(store: KeyboardPreferences) {
-    var enabled by remember { mutableStateOf(store.prefs.getBoolean("sentenceTranslation", false)) }
+    var enabled by remember { mutableStateOf(TranslationOptions.enabled(store.prefs)) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_translate), localized("Sentence translation"), Modifier.size(24.dp))
+        Spacer(Modifier.width(8.dp)); UiText("Sentence translation", Modifier.weight(1f))
+        Switch(enabled, { enabled = it; TranslationOptions.setEnabled(store.prefs, it) })
+    }
+    if (!enabled) return
+    var soul by remember { mutableStateOf(TranslationOptions.usesSoul(store.prefs)) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        UiText("Soul Translate", Modifier.weight(1f))
+        Switch(soul, {
+            soul = it
+            store.prefs.edit().putBoolean("soulTranslation",it).apply()
+        })
+    }
+    if (soul) {
+        SoulConnection()
+        return
+    }
     var downloaded by remember { mutableStateOf(emptySet<String>()) }
     var busy by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf("") }
@@ -32,24 +51,8 @@ fun TranslationSettings(store: KeyboardPreferences) {
     var menu by remember { mutableStateOf(false) }
     var alive by remember { mutableStateOf(true) }
     DisposableEffect(Unit) { TranslationModels.installed { values, error -> if (alive) { downloaded = values.orEmpty(); message = error.orEmpty() } }; onDispose { alive = false } }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(R.drawable.ic_translate), localized("Sentence translation"), Modifier.size(24.dp))
-        Spacer(Modifier.width(8.dp)); UiText("Sentence translation", Modifier.weight(1f))
-        Switch(enabled, { enabled = it; store.prefs.edit().putBoolean("sentenceTranslation", it).apply() })
-    }
-    if (enabled) {
-        var soul by remember { mutableStateOf(store.prefs.getBoolean("soulTranslation", false)) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            UiText("Soul Translate", Modifier.weight(1f))
-            Switch(soul, {
-                soul = it
-                store.prefs.edit().putBoolean("soulTranslation",it).apply()
-            })
-        }
-        if (soul) { SoulConnection(); return }
-    }
     UiText("Offline translation. Download languages yourself over Wi-Fi; enabling this does not download anything.", style = MaterialTheme.typography.bodySmall)
-    if (enabled) {
+    Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 OutlinedButton({ menu = true }) { UiText(TranslationModels.name(language) + " ▾") }

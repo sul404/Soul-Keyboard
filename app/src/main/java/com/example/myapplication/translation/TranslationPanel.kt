@@ -23,7 +23,7 @@ class TranslationPanel(context: Context, theme: KeyboardTheme, initialLanguage: 
     private val publish: (String) -> Boolean, private val finish: () -> Unit, private val enter: () -> Unit, private val closePanel: () -> Unit, private val settings: () -> Unit) : LinearLayout(context) {
     private val prefs = context.getSharedPreferences("soul_keyboard", Context.MODE_PRIVATE)
     private val handler = Handler(Looper.getMainLooper())
-    private val soul = prefs.getBoolean("soulTranslation", false)
+    private val soul = TranslationOptions.usesSoul(prefs)
     private val session = if (soul) Executors.newSingleThreadExecutor() else null
     private val memory = TranslationMemory()
     private var requestTask: Future<*>? = null
@@ -63,7 +63,7 @@ class TranslationPanel(context: Context, theme: KeyboardTheme, initialLanguage: 
     }
     private val result = TextView(context).apply { textSize = 13f; setTextColor(theme.suggestions); maxLines = 2; setPadding(dp(8), 0, dp(8), 0) }
     private val preview = LinearLayout(context)
-    private val toolbar = LinearLayout(context)
+    private val toolbar = TranslationToolbar(context, theme, input)
     private val sourceButton = Button(context)
     private val targetButton = Button(context)
     private lateinit var download: ImageButton
@@ -163,6 +163,7 @@ class TranslationPanel(context: Context, theme: KeyboardTheme, initialLanguage: 
                 if (!restoring && !disposed) { undo.addLast(s.toString()); while (undo.size > 5) undo.removeFirst(); redo.clear() }
             }
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                toolbar.endLoading()
                 generation++; output = ""; commit.isEnabled = false; handler.removeCallbacks(runTranslation)
                 if (disposed || clearing) return
                 enterPending = false
@@ -175,6 +176,7 @@ class TranslationPanel(context: Context, theme: KeyboardTheme, initialLanguage: 
         configure()
     }
     private fun configure() {
+        toolbar.endLoading()
         generation++; handler.removeCallbacks(runTranslation); client?.close(); client = null; ready = false; output = ""; commit.isEnabled = false
         if (soul) {
             fun display(code: String) = when(code) {
@@ -205,17 +207,15 @@ class TranslationPanel(context: Context, theme: KeyboardTheme, initialLanguage: 
     }
     private var resultPopup: PopupWindow? = null
     private fun resetSoul() {
+        toolbar.endLoading()
         generation++
         resultPopup?.dismiss(); resultPopup = null
         call?.cancel(); call = null
         requestTask?.cancel(true); requestTask = null
         result.text = ""; output = ""
         preview.visibility = GONE; toolbar.visibility = VISIBLE
-        commit.alpha = 1f
-        commit.setImageResource(R.drawable.ic_translate)
-        commit.contentDescription = tr("Translate")
-        commit.isEnabled = input.text.isNotBlank()
-        if (!commit.isEnabled) commit.alpha = 0.45f
+        commit.isEnabled = !disposed && input.text.isNotBlank()
+        commit.alpha = if (commit.isEnabled) 1f else 0.45f
     }
     private fun requestSoul() {
         val executor = session ?: return
@@ -224,9 +224,8 @@ class TranslationPanel(context: Context, theme: KeyboardTheme, initialLanguage: 
         val version = ++generation
         val service = SoulService()
         call = service
-        commit.isEnabled = false; commit.alpha = 0.7f
-        commit.setImageResource(R.drawable.ic_clock)
-        commit.contentDescription = tr("Translating…")
+        commit.isEnabled = false
+        toolbar.beginLoading(commit, tr("Translating…"))
         val app = context.applicationContext
         requestTask = executor.submit {
             var error = ""
@@ -239,9 +238,8 @@ class TranslationPanel(context: Context, theme: KeyboardTheme, initialLanguage: 
             handler.post {
                 if (disposed || version != generation) return@post
                 call = null; requestTask = null
-                commit.isEnabled = true; commit.alpha = 1f
-                commit.setImageResource(R.drawable.ic_translate)
-                commit.contentDescription = tr("Translate")
+                toolbar.endLoading()
+                commit.isEnabled = true
                 if (translated == null) {
                     Toast.makeText(context,tr(error),Toast.LENGTH_LONG).show()
                 } else {
@@ -275,8 +273,10 @@ class TranslationPanel(context: Context, theme: KeyboardTheme, initialLanguage: 
         if (source == target) { output = text; if (!publish(text)) { closePanel(); return }; commit.isEnabled = true; if (enterPending) commit(); return }
         val translator = client ?: return
         translating = true
+        toolbar.beginLoading(commit, tr("Translating…"))
         translator.translate(TranslationText.prepare(text, source)).addOnCompleteListener { task ->
             translating = false
+            toolbar.endLoading()
             if (!disposed && token == generation) {
                 output = if (task.isSuccessful) task.result else ""
                 result.text = if (task.isSuccessful) output else tr("Translation failed. Check the downloaded languages.")
@@ -358,6 +358,7 @@ class TranslationPanel(context: Context, theme: KeyboardTheme, initialLanguage: 
     }
     fun dispose() {
         disposed = true
+        toolbar.endLoading()
         if (soul) { resetSoul(); session?.shutdownNow(); memory.clear() }
         finish(); generation++; handler.removeCallbacksAndMessages(null); client?.close(); client = null; input.setText(""); undo.clear(); redo.clear(); output = "" }
     private fun tr(s: String) = SettingsStrings.text(context, s, resources.configuration.locales[0].language)
