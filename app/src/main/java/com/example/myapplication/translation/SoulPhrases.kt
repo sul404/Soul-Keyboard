@@ -5,13 +5,14 @@ import org.json.JSONArray
 import java.text.Normalizer
 import java.util.Locale
 
-/** A generated copy of Soul Translate's phrase table. Columns 3+ are input aliases only. */
+/** A generated copy of Soul Translate's phrase table. The first five cells are outputs, followed by input aliases. */
 internal class SoulPhrases(json: String) {
+    private val codes = listOf("en", "ar", "ar-IQ", "bn", "id")
     private val index = HashMap<String, Array<String>>()
     private val accents = Regex("[\u064b-\u065f\u0670ـ]")
     private val spaces = Regex("\\s+")
-    private val endings = Regex("[!?؟.…]+$")
-    private val separator = Regex("\\r\\n|[\\r\\n]|[,،]+\\s*|(?<=[.!?؟])\\s+")
+    private val endings = Regex("[!?؟.…।]+$")
+    private val separator = Regex("\\r\\n|[\\r\\n]|[,،]+\\s*|(?<=[.!?؟।])\\s+")
     private val edge = Regex("^([\\s\\p{So}\\uFE0F\\u200D]*)(.*?)([\\s\\p{So}\\uFE0F\\u200D]*)$")
     private fun norm(s: String) = Normalizer.normalize(s, Normalizer.Form.NFC)
         .lowercase(Locale.ROOT).replace(accents, "").replace('أ','ا').replace('إ','ا').replace('آ','ا')
@@ -20,15 +21,16 @@ internal class SoulPhrases(json: String) {
         val rows = JSONArray(json)
         for (i in 0 until rows.length()) {
             val row = rows.getJSONArray(i)
-            val outputs = Array(3) { row.getString(it) }
+            val outputs = Array(codes.size) { row.getString(it) }
             for (j in 0 until row.length()) {
                 val key = norm(row.getString(j))
+                if (key.isEmpty()) continue
                 val existing = index.put(key, outputs)
                 require(existing == null || existing === outputs)
             }
         }
     }
-    private fun phrase(raw: String, column: Int): String? {
+    private fun phrase(raw: String, column: Int, source: String): String? {
         val groups = edge.matchEntire(raw)?.groupValues ?: return null
         val content = groups[2]
         val punctuation = endings.find(content)?.value.orEmpty()
@@ -36,15 +38,26 @@ internal class SoulPhrases(json: String) {
         if ("…" in punctuation && key in setOf("وصلت","خلصت","دفعت","يشتغل")) return null
         val question = '?' in punctuation || '؟' in punctuation
         val row = (if (question) index["$key?"] else null) ?: index[key] ?: return null
-        val value = row[column]
-        val tail = if (column == 0) punctuation.replace('؟','?') else punctuation.replace('?','؟')
+        val value = row[column].takeIf { it.isNotEmpty() } ?: return null
+        if (source != "auto") {
+            val sourceIndex = codes.indexOf(source)
+            if (sourceIndex >= 3) {
+                if (key != norm(row[sourceIndex])) return null
+            } else if (key == norm(row[3]) || key == norm(row[4])) return null
+        }
+        val marks = if (column == 1 || column == 2) punctuation.replace('?', '؟') else punctuation.replace('؟', '?')
+        val tail = when {
+            column != 3 -> marks.replace('।', '.')
+            marks == "." -> "।"
+            else -> marks
+        }
         return groups[1] + value.replace(endings,"") + tail.ifEmpty { if (value.endsWith("؟")) "؟" else "" } + groups[3]
     }
     fun lookup(text: String, source: String, target: String): String? {
-        if (text.isBlank() || text.length > 1200 || source !in setOf("en","ar","ar-IQ","auto")) return null
-        val col = when (target) { "en" -> 0; "ar" -> 1; "ar-IQ" -> 2; else -> return null }
+        if (text.isBlank() || text.length > 1200 || (source != "auto" && source !in codes)) return null
+        val col = codes.indexOf(target).takeIf { it >= 0 } ?: return null
         if (source == target && target != "ar-IQ") return text
-        phrase(text,col)?.let { return it }
+        phrase(text,col,source)?.let { return it }
         val out = StringBuilder()
         var start = 0
         var comma = false
@@ -52,16 +65,16 @@ internal class SoulPhrases(json: String) {
         fun appendSegment(end: Int): Boolean {
             val s = text.substring(start,end)
             if (s.isBlank()) { out.append(s); return true }
-            val part = phrase(s,col) ?: return false
+            val part = phrase(s,col,source) ?: return false
             hits++
-            out.append(if (col == 0 && comma && !part.startsWith("I ") && !part.startsWith("I'"))
+            out.append(if ((col == 0 || col == 4) && comma && !part.startsWith("I ") && !part.startsWith("I'"))
                 part.replaceFirstChar { it.lowercaseChar() } else part)
             return true
         }
         for (match in separator.findAll(text)) {
             if (!appendSegment(match.range.first) || hits >= 50) return null
             comma = match.value.any { it == '،' || it == ',' }
-            out.append(if (col == 0) match.value.replace('،',',') else match.value.replace(',','،'))
+            out.append(if (col == 0 || col > 2) match.value.replace('،',',') else match.value.replace(',','،'))
             start = match.range.last + 1
         }
         return if (start > 0 && appendSegment(text.length) && hits > 0) out.toString() else null

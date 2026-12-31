@@ -56,6 +56,31 @@ class SoulTranslateTest {
         assertNull(d.lookup("Hello, please book a new ticket for me","auto","ar-IQ"))
         assertNull(d.lookup("No","es","ar-IQ"))
     }
+    @Test fun bengaliAndIndonesianRoundTripInBothDirections() {
+        val d = SoulPhrases.load(activity)
+        val rows = JSONArray(activity.assets.open("soul-phrases.json").bufferedReader().use { it.readText() })
+        var extended = 0
+        repeat(rows.length()) {
+            val row = rows.getJSONArray(it)
+            if (row.getString(3).isNotEmpty()) {
+                extended++
+                for ((idx, code) in listOf(3 to "bn", 4 to "id")) {
+                    val local = row.getString(idx)
+                    assertEquals(local, d.lookup(row.getString(0),"en",code))
+                    assertEquals(local, d.lookup(row.getString(2),"ar-IQ",code))
+                    assertEquals(row.getString(0),d.lookup(local,code,"en"))
+                    assertEquals(row.getString(1),d.lookup(local,"auto","ar"))
+                    assertEquals(code, SoulService.payload(SoulRequest(local, "auto", code)).getString("target"))
+                }
+            }
+        }
+        assertEquals(64, extended)
+        assertEquals("আপনি কেমন আছেন?", d.lookup("شلونچ؟","auto","bn"))
+        assertEquals("Good morning. Thank you!", d.lookup("সুপ্রভাত। ধন্যবাদ!", "bn","en"))
+        assertEquals("Selamat pagi, apa kabar?", d.lookup("صباح الخير، شلونك؟", "auto","id"))
+        assertNull(d.lookup("Halo", "bn","ar"))
+        assertNull(d.lookup("I have a meeting", "en","id"))
+    }
     @Test fun memoryNeverCrossesLanguageTimeOrCapacity() {
         var time = 0L
         val memory = TranslationMemory { time }

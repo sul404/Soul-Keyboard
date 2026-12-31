@@ -57,7 +57,7 @@ internal class TranslationFailure(val reason: String) : Exception()
 internal class SoulService {
     companion object {
         const val SITE = "https://soul-translate.soulkeyboard.workers.dev"
-        val targets = listOf("ar-IQ","ar","en","tr","fa","fr","de","es","ckb","ur","it","pt","ru","hi","ja","zh")
+        val targets = listOf("ar-IQ","ar","en","tr","fa","fr","de","es","ckb","ur","it","pt","ru","hi","ja","zh","bn","id")
         fun label(code: String) = when (code) {
             "ar-IQ" -> "عربي بلمسة عراقية"
             "ar" -> "العربية الفصحى"
